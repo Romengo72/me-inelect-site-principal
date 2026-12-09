@@ -8,8 +8,7 @@
     "allowArbitraryExtensions": true,
     "skipLibCheck": true,
 
-    /* Alias pour les imports */
-    "baseUrl": ".",
+    /* Alias pour les imports (sans baseUrl) */
     "paths": {
       "@/*": ["./src/*"]
     },
