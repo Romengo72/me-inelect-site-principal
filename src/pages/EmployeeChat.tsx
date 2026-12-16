@@ -1,6 +1,7 @@
 // src/pages/EmployeeChat.tsx
 import { useState, useEffect, useRef } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { io } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 import { Send, Users, ArrowLeft, WifiOff, Wifi, Loader, LogOut, DoorOpen } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';

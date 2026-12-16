@@ -1,5 +1,6 @@
 // src/context/AuthContext.tsx
-import { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
+import { createContext, useContext, useState, useEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { apiClient } from '../api/client';
 
 export interface User {
@@ -30,7 +31,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isLoggingIn = useRef(false);
 
   useEffect(() => {
-    // ⭐ Si un login est en cours, on ne fait rien
     if (isLoggingIn.current) return;
 
     let cancelled = false;
@@ -59,7 +59,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [token]);
 
   const login = async (username: string, password: string): Promise<User> => {
-    // ⭐ On bloque le useEffect pendant le login
     isLoggingIn.current = true;
 
     try {
@@ -71,13 +70,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers: { Authorization: `Token ${newToken}` },
       });
 
-      // ⭐ On met à jour user AVANT token
       setUser(userResponse.data);
       setToken(newToken);
 
       return userResponse.data;
     } finally {
-      // ⭐ On libère le verrou après le login
       isLoggingIn.current = false;
     }
   };
