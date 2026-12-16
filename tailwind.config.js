@@ -9,11 +9,18 @@ export default {
     extend: {
       colors: {
         brand: {
-          dark: '#0f172a', // slate-900
-          light: '#f8fafc', // slate-50
-          primary: '#2563eb', // blue-600
-          accent: '#f59e0b', // amber-500
+          red: '#e11d48',    // Le rouge du logo
+          yellow: '#fbbf24', // Le jaune des prospectus
+          dark: '#0f172a',   // Le noir profond
+          light: '#f8fafc',  // Blanc cassé
         }
+      },
+      fontFamily: {
+        sans: ['Inter', 'sans-serif'],
+      },
+      boxShadow: {
+        'glow-red': '0 0 20px rgba(225, 29, 72, 0.5)',
+        'glow-yellow': '0 0 20px rgba(251, 191, 36, 0.5)',
       }
     },
   },
