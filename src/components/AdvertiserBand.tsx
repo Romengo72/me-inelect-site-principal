@@ -16,12 +16,10 @@ export default function AdvertiserBand() {
             background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 50%, #0ea5e9 100%)',
           }}
         >
-          {/* Éléments décoratifs */}
           <div className="absolute top-0 right-0 w-72 h-72 bg-white/10 rounded-full -mr-24 -mt-24 blur-3xl pointer-events-none"></div>
           <div className="absolute bottom-0 left-0 w-72 h-72 bg-brand-yellow/25 rounded-full -ml-24 -mb-24 blur-3xl pointer-events-none"></div>
 
           <div className="relative p-8 md:p-12 flex flex-col lg:flex-row items-center gap-8">
-            {/* Texte */}
             <div className="flex-1 text-center lg:text-left">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold uppercase tracking-wider mb-4">
                 <Handshake size={14} /> Annonceurs & Partenariats
@@ -37,7 +35,6 @@ export default function AdvertiserBand() {
               </p>
             </div>
 
-            {/* Boutons de contact */}
             <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
               <a
                 href="mailto:contact@me-inelect-online.cm?subject=Demande%20de%20partenariat%20publicitaire"
@@ -54,14 +51,14 @@ export default function AdvertiserBand() {
             </div>
           </div>
 
-          {/* Lien discret vers la section publique */}
+          {/* ⭐ Lien vers la nouvelle page Me_Ads */}
           <div className="bg-black/20 backdrop-blur-sm px-8 py-3 border-t border-white/10">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <span className="text-white/70 text-xs">
-                💡 Déjà annonceur ? Ajoutez vos campagnes depuis votre espace.
+                💡 Découvrez nos formules Me_Ads (abonnements mensuels et annuels).
               </span>
               <Link
-                to="/contact-partenaires"
+                to="/me-ads"
                 className="text-brand-yellow text-xs font-semibold inline-flex items-center gap-1 hover:underline"
               >
                 En savoir plus <ArrowRight size={12} />

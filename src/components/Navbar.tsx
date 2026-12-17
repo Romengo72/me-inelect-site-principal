@@ -5,7 +5,7 @@ import {
   Trophy, Lock, ExternalLink, Settings,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import SpinningLogo from './SpinningLogo';
 
@@ -15,7 +15,24 @@ const tabClass =
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
   const isStaff = !!user?.is_staff;
+
+  // ⭐ Scroll vers la section Russie (avec navigation si nécessaire)
+  const goToRussia = () => {
+    const scroll = () => {
+      const el = document.getElementById('russie');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    if (location.pathname === '/') {
+      scroll();
+    } else {
+      navigate('/');
+      setTimeout(scroll, 400);
+    }
+    setIsOpen(false);
+  };
 
   return (
     <nav className="fixed w-full z-50 glass border-b border-white/10">
@@ -30,15 +47,16 @@ export default function Navbar() {
             </span>
           </Link>
 
-          {/* Desktop Menu — 7 onglets uniformes avec couleurs */}
+          {/* Desktop Menu */}
           <div className="hidden xl:flex items-center gap-1.5">
             <Link to="/" className={`${tabClass} bg-teal-600 text-white hover:bg-teal-700`}>
               <Home size={14} /> Me_Accueil
             </Link>
 
-            <a href="/#russie" className={`${tabClass} bg-red-600 text-white hover:bg-red-700`}>
+            {/* ⭐ Me_Russie — scroll vers la section (plus de <a href="/#russie">) */}
+            <button onClick={goToRussia} className={`${tabClass} bg-red-600 text-white hover:bg-red-700`}>
               <Globe size={14} /> Me_Russie
-            </a>
+            </button>
 
             <Link to="/genealogie" className={`${tabClass} bg-blue-600 text-white hover:bg-blue-700`}>
               <Dna size={14} /> Me_Généalogie
@@ -60,7 +78,10 @@ export default function Navbar() {
               <Trophy size={14} /> Me2/3Legend <ExternalLink size={10} />
             </a>
 
-            <Link to={isStaff ? '/employes/chat' : '/login'}
+            {/* ⭐ Me_Portail — TOUJOURS vers /employes/chat */}
+            {/*    ProtectedRoute gère la redirection vers /login si non connecté, */}
+            {/*    ou vers / si non-staff. Après login, l'utilisateur revient ici. */}
+            <Link to="/employes/chat"
                   className={`${tabClass} bg-green-600 text-white hover:bg-green-700`}>
               <Lock size={14} /> Me_Portail
             </Link>
@@ -91,9 +112,9 @@ export default function Navbar() {
             <Link to="/" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-teal-600 text-white">
               <Home size={16} /> Me_Accueil
             </Link>
-            <a href="/#russie" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-red-600 text-white">
+            <button onClick={goToRussia} className="flex items-center gap-2 px-3 py-2 rounded-md bg-red-600 text-white w-full text-left">
               <Globe size={16} /> Me_Russie
-            </a>
+            </button>
             <Link to="/genealogie" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-blue-600 text-white">
               <Dna size={16} /> Me_Généalogie
             </Link>
@@ -108,7 +129,7 @@ export default function Navbar() {
                onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-purple-600 text-white">
               <Trophy size={16} /> Me2/3Legend ↗
             </a>
-            <Link to={isStaff ? '/employes/chat' : '/login'} onClick={() => setIsOpen(false)}
+            <Link to="/employes/chat" onClick={() => setIsOpen(false)}
                   className="flex items-center gap-2 px-3 py-2 rounded-md bg-green-600 text-white">
               <Lock size={16} /> Me_Portail
             </Link>

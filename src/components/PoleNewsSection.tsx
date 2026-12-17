@@ -1,7 +1,7 @@
 // src/components/PoleNewsSection.tsx
 import { useEffect, useState } from 'react';
 import { apiClient } from '../api/client';
-import { Newspaper } from 'lucide-react';
+import { Newspaper, Loader } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 interface NewsItem {
@@ -24,7 +24,6 @@ const POLE_COLORS: Record<string, string> = {
   russie: 'bg-red-500/20 text-red-300',
 };
 
-// ⭐ Boutons des pôles — "Toutes" RETIRÉ
 const POLES = [
   { id: 'commerce', label: 'Commerce' },
   { id: 'informatique', label: 'Informatique' },
@@ -37,20 +36,34 @@ const POLES = [
 
 export default function PoleNewsSection() {
   const [news, setNews] = useState<NewsItem[]>([]);
-  // ⭐ État par défaut "all" (aucun bouton actif) → affiche tout
   const [filter, setFilter] = useState<string>('all');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setLoading(true);
     const url = filter === 'all'
-      ? '/api/comptes/pole-news/?limit=6'
-      : `/api/comptes/pole-news/?pole=${filter}&limit=6`;
-    apiClient.get(url).then(res => setNews(res.data)).catch(() => {});
+      ? '/api/comptes/pole-news/?limit=100'
+      : `/api/comptes/pole-news/?pole=${filter}&limit=100`;
+    apiClient.get(url)
+      .then(res => {
+        // ⭐ Filtre client-side (sécurité) : même si l'API renvoie tout,
+        //    on n'affiche QUE les news du pôle sélectionné
+        const data: NewsItem[] = res.data || [];
+        const filtered = filter === 'all'
+          ? data
+          : data.filter(n => n.pole === filter);
+        setNews(filtered);
+      })
+      .catch(() => setNews([]))
+      .finally(() => setLoading(false));
   }, [filter]);
 
-  // ⭐ Toggle : cliquer sur un pôle actif le désactive → retour à "all"
+  // ⭐ Toggle : cliquer sur un pôle actif le désactive → retour à "tout"
   const handlePoleClick = (poleId: string) => {
     setFilter(prev => (prev === poleId ? 'all' : poleId));
   };
+
+  const activePole = POLES.find(p => p.id === filter);
 
   return (
     <section id="actualites" className="py-20 bg-gradient-to-b from-brand-dark to-black">
@@ -85,10 +98,27 @@ export default function PoleNewsSection() {
           ))}
         </div>
 
-        {/* Grille de news */}
-        {news.length === 0 ? (
+        {/* ⭐ Indicateur du pôle actif */}
+        {activePole && (
+          <div className="text-center mb-6">
+            <span className="text-xs text-gray-500">
+              Filtre actif : <strong className="text-brand-yellow">{activePole.label}</strong>
+              {' '}(cliquez à nouveau pour tout afficher)
+            </span>
+          </div>
+        )}
+
+        {/* Loading */}
+        {loading ? (
           <div className="text-center text-gray-500 py-12">
-            Aucune actualité pour le moment. Revenez bientôt !
+            <Loader size={32} className="animate-spin mx-auto mb-4 text-brand-yellow" />
+            Chargement des actualités...
+          </div>
+        ) : news.length === 0 ? (
+          <div className="text-center text-gray-500 py-12">
+            {filter === 'all'
+              ? 'Aucune actualité pour le moment. Revenez bientôt !'
+              : `Aucune actualité pour « ${activePole?.label} » pour le moment.`}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

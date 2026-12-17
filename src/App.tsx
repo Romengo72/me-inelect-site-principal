@@ -21,6 +21,7 @@ const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
 const Restaurant = lazy(() => import('./pages/Restaurant'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
+const MeAds = lazy(() => import('./pages/MeAds'));  // ⭐ NOUVEAU
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -73,12 +74,13 @@ function AppContent() {
                 <Activities />
                 <AdZone position="middle" />
                 <PoleNewsSection />
-                <AdvertiserBand />       {/* ⭐ NOUVEAU */}
+                <AdvertiserBand />
                 <RussiaBranch />
                 <AdZone position="bottom" />
               </>
             } />
             <Route path="/restaurant" element={<Restaurant />} />
+            <Route path="/me-ads" element={<MeAds />} />          {/* ⭐ NOUVELLE ROUTE */}
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/verify-email/:key" element={<VerifyEmail />} />
