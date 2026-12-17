@@ -24,8 +24,20 @@ const POLE_COLORS: Record<string, string> = {
   russie: 'bg-red-500/20 text-red-300',
 };
 
+// ⭐ Boutons des pôles — "Toutes" RETIRÉ
+const POLES = [
+  { id: 'commerce', label: 'Commerce' },
+  { id: 'informatique', label: 'Informatique' },
+  { id: 'import_export', label: 'Import/Export' },
+  { id: 'voyage', label: 'Voyage' },
+  { id: 'langues', label: 'Langues' },
+  { id: 'restauration', label: 'Restauration' },
+  { id: 'russie', label: 'Russie' },
+];
+
 export default function PoleNewsSection() {
   const [news, setNews] = useState<NewsItem[]>([]);
+  // ⭐ État par défaut "all" (aucun bouton actif) → affiche tout
   const [filter, setFilter] = useState<string>('all');
 
   useEffect(() => {
@@ -35,16 +47,10 @@ export default function PoleNewsSection() {
     apiClient.get(url).then(res => setNews(res.data)).catch(() => {});
   }, [filter]);
 
-  const poles = [
-    { id: 'all', label: 'Toutes' },
-    { id: 'commerce', label: 'Commerce' },
-    { id: 'informatique', label: 'Informatique' },
-    { id: 'import_export', label: 'Import/Export' },
-    { id: 'voyage', label: 'Voyage' },
-    { id: 'langues', label: 'Langues' },
-    { id: 'restauration', label: 'Restauration' },
-    { id: 'russie', label: 'Russie' },
-  ];
+  // ⭐ Toggle : cliquer sur un pôle actif le désactive → retour à "all"
+  const handlePoleClick = (poleId: string) => {
+    setFilter(prev => (prev === poleId ? 'all' : poleId));
+  };
 
   return (
     <section id="actualites" className="py-20 bg-gradient-to-b from-brand-dark to-black">
@@ -62,12 +68,12 @@ export default function PoleNewsSection() {
           </p>
         </div>
 
-        {/* Filtres par pôle */}
+        {/* Filtres par pôle — sans "Toutes" */}
         <div className="flex flex-wrap justify-center gap-2 mb-10">
-          {poles.map(p => (
+          {POLES.map(p => (
             <button
               key={p.id}
-              onClick={() => setFilter(p.id)}
+              onClick={() => handlePoleClick(p.id)}
               className={`px-4 py-2 rounded-full text-sm font-semibold transition-all ${
                 filter === p.id
                   ? 'bg-brand-yellow text-brand-dark'

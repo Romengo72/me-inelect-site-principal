@@ -10,6 +10,7 @@ import Footer from './components/Footer';
 import ChatbotWidget from './components/ChatbotWidget';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdZone from './components/AdZone';
+import AdvertiserBand from './components/AdvertiserBand';
 import PoleNewsSection from './components/PoleNewsSection';
 import { apiClient } from './api/client';
 
@@ -27,7 +28,6 @@ function ScrollToTop() {
   return null;
 }
 
-// ⭐ Tracking visiteurs (une seule fois par session)
 function VisitTracker() {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -73,6 +73,7 @@ function AppContent() {
                 <Activities />
                 <AdZone position="middle" />
                 <PoleNewsSection />
+                <AdvertiserBand />       {/* ⭐ NOUVEAU */}
                 <RussiaBranch />
                 <AdZone position="bottom" />
               </>
