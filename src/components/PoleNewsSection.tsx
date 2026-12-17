@@ -46,8 +46,6 @@ export default function PoleNewsSection() {
       : `/api/comptes/pole-news/?pole=${filter}&limit=100`;
     apiClient.get(url)
       .then(res => {
-        // ⭐ Filtre client-side (sécurité) : même si l'API renvoie tout,
-        //    on n'affiche QUE les news du pôle sélectionné
         const data: NewsItem[] = res.data || [];
         const filtered = filter === 'all'
           ? data
@@ -58,7 +56,7 @@ export default function PoleNewsSection() {
       .finally(() => setLoading(false));
   }, [filter]);
 
-  // ⭐ Toggle : cliquer sur un pôle actif le désactive → retour à "tout"
+  // Toggle : cliquer sur un pôle actif le désactive → retour à "tout"
   const handlePoleClick = (poleId: string) => {
     setFilter(prev => (prev === poleId ? 'all' : poleId));
   };
@@ -97,16 +95,6 @@ export default function PoleNewsSection() {
             </button>
           ))}
         </div>
-
-        {/* ⭐ Indicateur du pôle actif */}
-        {activePole && (
-          <div className="text-center mb-6">
-            <span className="text-xs text-gray-500">
-              Filtre actif : <strong className="text-brand-yellow">{activePole.label}</strong>
-              {' '}(cliquez à nouveau pour tout afficher)
-            </span>
-          </div>
-        )}
 
         {/* Loading */}
         {loading ? (
