@@ -2,6 +2,7 @@
 import { Mail, Phone, MapPin, Lock, LogOut, ExternalLink } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import SpinningLogo from './SpinningLogo';
 
 export default function Footer() {
   const { user, logout } = useAuth();
@@ -15,12 +16,10 @@ export default function Footer() {
   return (
     <footer id="contact" className="bg-black py-16 border-t border-white/10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-4 gap-12">
-        
+
         <div className="col-span-1 md:col-span-2">
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-10 h-10 rounded-full bg-brand-dark flex items-center justify-center border-2 border-brand-red overflow-hidden">
-              <img src="/logo.png" alt="ME Logo" className="w-full h-full object-cover" />
-            </div>
+            <SpinningLogo size={40} duration={12} className="shadow-glow-red" />
             <span className="font-bold text-2xl tracking-wider text-white">ME-INELECT</span>
           </div>
           <p className="text-gray-400 mb-6 max-w-sm">
@@ -41,40 +40,21 @@ export default function Footer() {
         <div>
           <h4 className="text-lg font-bold mb-6 text-brand-yellow">Nos Plateformes</h4>
           <ul className="space-y-3 text-gray-400">
-            {/* ⭐ Sous-domaines externes — nouvel onglet */}
             <li>
-              <a 
-                href="https://shop.me-inelect-online.cm" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="hover:text-brand-red transition inline-flex items-center gap-1"
-              >
+              <a href="https://shop.me-inelect-online.cm" target="_blank" rel="noopener noreferrer"
+                 className="hover:text-brand-red transition inline-flex items-center gap-1">
                 🛒 Me_Shop <ExternalLink size={12} />
               </a>
             </li>
             <li>
-              <a 
-                href="https://paris.me-inelect-online.cm" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="hover:text-brand-red transition inline-flex items-center gap-1"
-              >
+              <a href="https://paris.me-inelect-online.cm" target="_blank" rel="noopener noreferrer"
+                 className="hover:text-brand-red transition inline-flex items-center gap-1">
                 ⚽ Me2/3Legend <ExternalLink size={12} />
               </a>
             </li>
-            
-            {/* ⭐ Pages internes */}
-            <li>
-              <Link to="/restaurant" className="hover:text-brand-red transition">
-                🍽️ Me_Restaurant
-              </Link>
-            </li>
-            <li>
-              <Link to="/genealogie" className="hover:text-brand-yellow transition font-semibold">
-                🧬 Espace Généalogie
-              </Link>
-            </li>
-            
+            <li><Link to="/restaurant" className="hover:text-brand-red transition">🍽️ Me_Restaurant</Link></li>
+            <li><Link to="/genealogie" className="hover:text-brand-yellow transition font-semibold">🧬 Me_Généalogie</Link></li>
+
             <li className="mt-4 border-t border-white/10 pt-4">
               {user ? (
                 <button onClick={handleLogout}
@@ -91,7 +71,7 @@ export default function Footer() {
           </ul>
         </div>
       </div>
-      
+
       <div className="max-w-7xl mx-auto px-4 mt-16 pt-8 border-t border-white/10 text-center text-gray-500 text-sm">
         © {new Date().getFullYear()} ME INELECT. Tous droits réservés.
       </div>

@@ -34,7 +34,6 @@ export default function Hero() {
 
   return (
     <div className="relative min-h-screen flex items-center justify-center overflow-hidden pt-20">
-      {/* Effets de fond */}
       <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-brand-red rounded-full mix-blend-screen filter blur-[120px] opacity-30 animate-pulse"></div>
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-brand-yellow rounded-full mix-blend-screen filter blur-[120px] opacity-20 animate-pulse delay-1000"></div>
 
@@ -42,22 +41,13 @@ export default function Hero() {
         <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
 
           {/* ⭐ LOGO — EFFET PIÈCE DE MONNAIE / TOUPIE ⭐ */}
-          {/* Rotation 3D autour de l'axe vertical (Y), double-face pour ne pas disparaître */}
-          <div 
-            className="flex justify-center mb-12"
-            style={{ perspective: '1000px' }}
-          >
+          <div className="flex justify-center mb-12" style={{ perspective: '1000px' }}>
             <div className="relative w-32 h-32 md:w-40 md:h-40">
-              
-              {/* Halo lumineux statique derrière la pièce (reste visible sur la tranche) */}
-              <div 
+              <div
                 className="absolute inset-0 rounded-full blur-2xl opacity-60 pointer-events-none"
-                style={{ 
-                  background: 'radial-gradient(circle, rgba(225,29,72,0.5), transparent 70%)',
-                }}
+                style={{ background: 'radial-gradient(circle, rgba(225,29,72,0.5), transparent 70%)' }}
               ></div>
 
-              {/* ⭐ Pièce en rotation 3D ⭐ */}
               <motion.div
                 animate={{ rotateY: 360 }}
                 transition={{ repeat: Infinity, duration: 8, ease: 'linear' }}
@@ -68,7 +58,6 @@ export default function Hero() {
                   height: '100%',
                 }}
               >
-                {/* FACE AVANT — logo normal */}
                 <img
                   src="/logo.png"
                   alt="ME INELECT Logo"
@@ -82,8 +71,6 @@ export default function Hero() {
                     filter: 'drop-shadow(0 0 20px rgba(225,29,72,0.6))',
                   }}
                 />
-                
-                {/* FACE ARRIÈRE — même logo, retourné 180° (reverso de la pièce) */}
                 <img
                   src="/logo.png"
                   alt=""
@@ -103,14 +90,14 @@ export default function Hero() {
             </div>
           </div>
 
-          {/* ⭐ BANDE ANNONCE — défile de gauche à droite ⭐ */}
+          {/* ⭐ BANDE ANNONCE — texte BLANC + gradient rouge/orange ⭐ */}
           {settings.ticker_enabled && (
             <div className="mb-8 rounded-full overflow-hidden border border-white/10 shadow-lg">
               <div
                 className="flex items-center gap-3 py-2.5 px-4"
-                style={{ background: 'linear-gradient(to right, #e11d48, #fbbf24, #e11d48)' }}
+                style={{ background: 'linear-gradient(to right, #b91c1c, #ea580c, #b91c1c)' }}
               >
-                <Megaphone size={18} className="flex-shrink-0" style={{ color: '#0f172a' }} />
+                <Megaphone size={18} className="flex-shrink-0 text-white" />
                 <div className="flex-1 overflow-hidden">
                   <motion.div
                     animate={{ x: ['-25%', '0%'] }}
@@ -120,8 +107,8 @@ export default function Hero() {
                     {[0, 1, 2, 3].map(i => (
                       <span
                         key={i}
-                        className="px-8 whitespace-nowrap font-semibold text-sm"
-                        style={{ color: '#0f172a' }}
+                        className="px-8 whitespace-nowrap font-semibold text-sm text-white"
+                        style={{ textShadow: '0 1px 2px rgba(0,0,0,0.3)' }}
                       >
                         {tickerText}
                       </span>

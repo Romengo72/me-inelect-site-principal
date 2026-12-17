@@ -7,15 +7,14 @@ import {
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import SpinningLogo from './SpinningLogo';
 
-// ⭐ Design uniforme pour TOUS les onglets
 const tabClass =
   'flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold transition-all hover:scale-105 whitespace-nowrap';
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const { user } = useAuth();
-
   const isStaff = !!user?.is_staff;
 
   return (
@@ -23,23 +22,21 @@ export default function Navbar() {
       <div className="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-20">
 
-          {/* Logo */}
+          {/* Logo avec effet coin-spin */}
           <Link to="/" className="flex-shrink-0 flex items-center gap-2">
-            <div className="w-10 h-10 rounded-full bg-brand-dark flex items-center justify-center border-2 border-brand-red shadow-glow-red overflow-hidden">
-              <img src="/logo.png" alt="ME Logo" className="w-full h-full object-cover" />
-            </div>
+            <SpinningLogo size={40} duration={10} className="shadow-glow-red" />
             <span className="font-bold text-xl tracking-wider text-brand-light hidden sm:inline">
               ME-INELECT
             </span>
           </Link>
 
-          {/* Desktop Menu — 7 onglets uniformes */}
+          {/* Desktop Menu — 7 onglets uniformes avec couleurs */}
           <div className="hidden xl:flex items-center gap-1.5">
-            <Link to="/" className={`${tabClass} bg-white/10 text-white hover:bg-white/20`}>
+            <Link to="/" className={`${tabClass} bg-teal-600 text-white hover:bg-teal-700`}>
               <Home size={14} /> Me_Accueil
             </Link>
 
-            <a href="/#russie" className={`${tabClass} bg-white/10 text-white hover:bg-white/20`}>
+            <a href="/#russie" className={`${tabClass} bg-red-600 text-white hover:bg-red-700`}>
               <Globe size={14} /> Me_Russie
             </a>
 
@@ -69,8 +66,7 @@ export default function Navbar() {
             </Link>
 
             {isStaff && (
-              <Link to="/admin-dashboard"
-                    title="Dashboard admin"
+              <Link to="/admin-dashboard" title="Dashboard admin"
                     className="p-1.5 rounded-full hover:bg-white/5 text-brand-yellow transition-colors">
                 <Settings size={16} />
               </Link>
@@ -92,10 +88,10 @@ export default function Navbar() {
         <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}
                     className="xl:hidden glass absolute w-full border-b border-white/10">
           <div className="px-3 pt-2 pb-3 space-y-2">
-            <Link to="/" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-white/10 text-white">
+            <Link to="/" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-teal-600 text-white">
               <Home size={16} /> Me_Accueil
             </Link>
-            <a href="/#russie" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-white/10 text-white">
+            <a href="/#russie" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-red-600 text-white">
               <Globe size={16} /> Me_Russie
             </a>
             <Link to="/genealogie" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-blue-600 text-white">
