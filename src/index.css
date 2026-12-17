@@ -28,3 +28,24 @@
     @apply bg-clip-text text-transparent bg-gradient-to-r from-brand-red to-brand-yellow;
   }
 }
+
+/* ⭐ Animation logo rotation axe vertical (Y) */
+@keyframes rotate-3d-y {
+  from { transform: perspective(1000px) rotateY(0deg); }
+  to   { transform: perspective(1000px) rotateY(360deg); }
+}
+.animate-rotate-y {
+  animation: rotate-3d-y 8s linear infinite;
+  transform-style: preserve-3d;
+}
+
+/* ⭐ Bande annonce défilant gauche → droite */
+@keyframes ticker-lr {
+  0%   { transform: translateX(-50%); }
+  100% { transform: translateX(0%); }
+}
+.ticker-scroll {
+  display: inline-flex;
+  animation: ticker-lr 25s linear infinite;
+  will-change: transform;
+}

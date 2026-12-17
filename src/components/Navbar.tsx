@@ -1,27 +1,28 @@
 // src/components/Navbar.tsx
 import { useState } from 'react';
-import { Menu, X, ShoppingBag, Utensils, Lock, Settings, Dna, ExternalLink } from 'lucide-react';
+import {
+  Menu, X, Home, Globe, Dna, Utensils, ShoppingBag,
+  Trophy, Lock, ExternalLink, Settings,
+} from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+
+// ⭐ Design uniforme pour TOUS les onglets
+const tabClass =
+  'flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold transition-all hover:scale-105 whitespace-nowrap';
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const { user } = useAuth();
 
-  const links = [
-    { name: 'Accueil', href: '/' },
-    { name: 'Nos Pôles', href: '/#activites' },
-    { name: 'Cours', href: '/#langues' },     // ⭐ Raccourci "Cours" au lieu de "Cours de Langues"
-    { name: 'Russie', href: '/#russie' },
-    { name: 'Contact', href: '/#contact' },
-  ];
+  const isStaff = !!user?.is_staff;
 
   return (
     <nav className="fixed w-full z-50 glass border-b border-white/10">
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-20">
-          
+
           {/* Logo */}
           <Link to="/" className="flex-shrink-0 flex items-center gap-2">
             <div className="w-10 h-10 rounded-full bg-brand-dark flex items-center justify-center border-2 border-brand-red shadow-glow-red overflow-hidden">
@@ -32,205 +33,94 @@ export default function Navbar() {
             </span>
           </Link>
 
-          {/* Menu Desktop — XL uniquement pour éviter le tassement */}
-          <div className="hidden xl:flex items-center gap-2">
-            
-            {/* Liens de navigation (petite taille mais lisibles) */}
-            {links.map((link) => (
-              <a 
-                key={link.name} 
-                href={link.href} 
-                className="text-xs font-medium hover:text-brand-yellow transition-colors px-2 py-1 whitespace-nowrap"
-              >
-                {link.name}
-              </a>
-            ))}
-
-            {/* Séparateur */}
-            <div className="w-px h-6 bg-white/20 mx-1"></div>
-
-            {/* Généalogie (page interne) */}
-            <Link 
-              to="/genealogie" 
-              className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-full font-semibold text-xs transition-all hover:scale-105 whitespace-nowrap"
-            >
-              <Dna size={14} /> Généalogie
+          {/* Desktop Menu — 7 onglets uniformes */}
+          <div className="hidden xl:flex items-center gap-1.5">
+            <Link to="/" className={`${tabClass} bg-white/10 text-white hover:bg-white/20`}>
+              <Home size={14} /> Me_Accueil
             </Link>
 
-            {/* Me_Restaurant (page interne) */}
-            <Link 
-              to="/restaurant" 
-              className="flex items-center gap-1.5 bg-orange-500 hover:bg-orange-600 text-white px-3 py-1.5 rounded-full font-semibold text-xs transition-all hover:scale-105 whitespace-nowrap"
-            >
-              <Utensils size={14} /> Restaurant
+            <a href="/#russie" className={`${tabClass} bg-white/10 text-white hover:bg-white/20`}>
+              <Globe size={14} /> Me_Russie
+            </a>
+
+            <Link to="/genealogie" className={`${tabClass} bg-blue-600 text-white hover:bg-blue-700`}>
+              <Dna size={14} /> Me_Généalogie
             </Link>
 
-            {/* Me_Shop (nouvel onglet) */}
-            <a 
-              href="https://shop.me-inelect-online.cm" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 bg-brand-red hover:bg-red-700 text-white px-3 py-1.5 rounded-full font-semibold text-xs transition-all shadow-glow-red hover:scale-105 whitespace-nowrap"
-            >
+            <Link to="/restaurant" className={`${tabClass} bg-orange-500 text-white hover:bg-orange-600`}>
+              <Utensils size={14} /> Me_Restaurant
+            </Link>
+
+            <a href="https://shop.me-inelect-online.cm"
+               target="_blank" rel="noopener noreferrer"
+               className={`${tabClass} bg-brand-red text-white hover:bg-red-700 shadow-glow-red`}>
               <ShoppingBag size={14} /> Me_Shop <ExternalLink size={10} />
             </a>
 
-            {/* Me2/3Legend (nouvel onglet) */}
-            <a 
-              href="https://paris.me-inelect-online.cm" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white px-3 py-1.5 rounded-full font-semibold text-xs transition-all hover:scale-105 whitespace-nowrap"
-            >
-              ⚽ Me2/3Legend <ExternalLink size={10} />
+            <a href="https://paris.me-inelect-online.cm"
+               target="_blank" rel="noopener noreferrer"
+               className={`${tabClass} bg-purple-600 text-white hover:bg-purple-700`}>
+              <Trophy size={14} /> Me2/3Legend <ExternalLink size={10} />
             </a>
 
-            {/* Icônes staff */}
-            {user?.is_staff && (
-              <Link 
-                to="/admin-dashboard" 
-                className="flex items-center text-brand-yellow hover:text-yellow-400 transition-colors p-1.5 rounded-full hover:bg-white/5"
-                title="Tableau de bord admin"
-              >
+            <Link to={isStaff ? '/employes/chat' : '/login'}
+                  className={`${tabClass} bg-green-600 text-white hover:bg-green-700`}>
+              <Lock size={14} /> Me_Portail
+            </Link>
+
+            {isStaff && (
+              <Link to="/admin-dashboard"
+                    title="Dashboard admin"
+                    className="p-1.5 rounded-full hover:bg-white/5 text-brand-yellow transition-colors">
                 <Settings size={16} />
               </Link>
             )}
-
-            <Link 
-              to="/employes/chat" 
-              title="Portail Employés"
-              className="text-gray-400 hover:text-brand-yellow transition-colors p-1.5 rounded-full hover:bg-white/5"
-            >
-              <Lock size={16} />
-            </Link>
           </div>
 
-          {/* Menu Desktop — LG (tablette) : version condensée */}
-          <div className="hidden lg:flex xl:hidden items-center gap-2">
-            {links.slice(0, 3).map((link) => (
-              <a 
-                key={link.name} 
-                href={link.href} 
-                className="text-xs font-medium hover:text-brand-yellow transition-colors px-1"
-              >
-                {link.name}
-              </a>
-            ))}
-            
-            <Link to="/genealogie" className="bg-blue-600 text-white px-2.5 py-1 rounded-full text-xs font-semibold">
-              🧬
-            </Link>
-            <Link to="/restaurant" className="bg-orange-500 text-white px-2.5 py-1 rounded-full text-xs font-semibold">
-              🍽️
-            </Link>
-            <a 
-              href="https://shop.me-inelect-online.cm" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="bg-brand-red text-white px-2.5 py-1 rounded-full text-xs font-semibold"
-            >
-              🛒
-            </a>
-            <a 
-              href="https://paris.me-inelect-online.cm" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="bg-purple-600 text-white px-2.5 py-1 rounded-full text-xs font-semibold"
-            >
-              ⚽
-            </a>
-
-            {user?.is_staff && (
-              <Link to="/admin-dashboard" className="text-brand-yellow p-1.5" title="Admin">
-                <Settings size={16} />
-              </Link>
-            )}
-            <Link to="/employes/chat" className="text-gray-400 p-1.5" title="Portail Employés">
-              <Lock size={16} />
-            </Link>
-          </div>
-
-          {/* Menu mobile (hamburger) */}
-          <div className="lg:hidden flex items-center">
-            <button 
-              onClick={() => setIsOpen(!isOpen)} 
-              className="text-brand-light hover:text-brand-yellow"
-            >
+          {/* Mobile menu button */}
+          <div className="xl:hidden flex items-center">
+            <button onClick={() => setIsOpen(!isOpen)}
+                    className="text-brand-light hover:text-brand-yellow">
               {isOpen ? <X size={28} /> : <Menu size={28} />}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Menu mobile déroulant */}
+      {/* Mobile menu */}
       {isOpen && (
-        <motion.div 
-          initial={{ opacity: 0, y: -20 }} 
-          animate={{ opacity: 1, y: 0 }} 
-          className="lg:hidden glass absolute w-full border-b border-white/10"
-        >
-          <div className="px-2 pt-2 pb-3 space-y-1 sm:px-3">
-            {links.map((link) => (
-              <a 
-                key={link.name} 
-                href={link.href} 
-                onClick={() => setIsOpen(false)}
-                className="block px-3 py-2 text-base font-medium hover:text-brand-yellow hover:bg-white/5 rounded-md"
-              >
-                {link.name}
-              </a>
-            ))}
-
-            <Link 
-              to="/genealogie" 
-              onClick={() => setIsOpen(false)}
-              className="block mt-2 text-center bg-blue-600 text-white px-3 py-2 rounded-md font-bold"
-            >
-              🧬 Généalogie
+        <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}
+                    className="xl:hidden glass absolute w-full border-b border-white/10">
+          <div className="px-3 pt-2 pb-3 space-y-2">
+            <Link to="/" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-white/10 text-white">
+              <Home size={16} /> Me_Accueil
             </Link>
-            <Link 
-              to="/restaurant" 
-              onClick={() => setIsOpen(false)}
-              className="block mt-2 text-center bg-orange-500 text-white px-3 py-2 rounded-md font-bold"
-            >
-              🍽️ Me_Restaurant
+            <a href="/#russie" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-white/10 text-white">
+              <Globe size={16} /> Me_Russie
+            </a>
+            <Link to="/genealogie" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-blue-600 text-white">
+              <Dna size={16} /> Me_Généalogie
             </Link>
-            <a 
-              href="https://shop.me-inelect-online.cm" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              onClick={() => setIsOpen(false)}
-              className="block mt-2 text-center bg-brand-red text-white px-3 py-2 rounded-md font-bold"
-            >
-              🛒 Me_Shop ↗
+            <Link to="/restaurant" onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-orange-500 text-white">
+              <Utensils size={16} /> Me_Restaurant
+            </Link>
+            <a href="https://shop.me-inelect-online.cm" target="_blank" rel="noopener noreferrer"
+               onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-brand-red text-white">
+              <ShoppingBag size={16} /> Me_Shop ↗
             </a>
-            <a 
-              href="https://paris.me-inelect-online.cm" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              onClick={() => setIsOpen(false)}
-              className="block mt-2 text-center bg-purple-600 text-white px-3 py-2 rounded-md font-bold"
-            >
-              ⚽ Me2/3Legend ↗
+            <a href="https://paris.me-inelect-online.cm" target="_blank" rel="noopener noreferrer"
+               onClick={() => setIsOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md bg-purple-600 text-white">
+              <Trophy size={16} /> Me2/3Legend ↗
             </a>
-
-            {user?.is_staff && (
-              <>
-                <Link 
-                  to="/admin-dashboard" 
-                  onClick={() => setIsOpen(false)}
-                  className="flex items-center gap-2 px-3 py-2 text-base font-medium text-brand-yellow hover:bg-white/5 rounded-md"
-                >
-                  <Settings size={18} /> Tableau de Bord
-                </Link>
-                <Link 
-                  to="/employes/chat" 
-                  onClick={() => setIsOpen(false)}
-                  className="flex items-center gap-2 px-3 py-2 text-base font-medium text-gray-400 hover:text-brand-yellow hover:bg-white/5 rounded-md"
-                >
-                  <Lock size={18} /> Portail Employés
-                </Link>
-              </>
+            <Link to={isStaff ? '/employes/chat' : '/login'} onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 rounded-md bg-green-600 text-white">
+              <Lock size={16} /> Me_Portail
+            </Link>
+            {isStaff && (
+              <Link to="/admin-dashboard" onClick={() => setIsOpen(false)}
+                    className="flex items-center gap-2 px-3 py-2 rounded-md bg-brand-yellow text-brand-dark font-bold">
+                <Settings size={16} /> Tableau de bord
+              </Link>
             )}
           </div>
         </motion.div>

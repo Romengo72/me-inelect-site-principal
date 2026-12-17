@@ -1,6 +1,6 @@
 // src/App.tsx
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, Suspense, lazy } from 'react';
 import { AuthProvider } from './context/AuthContext';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
@@ -9,18 +9,44 @@ import RussiaBranch from './components/RussiaBranch';
 import Footer from './components/Footer';
 import ChatbotWidget from './components/ChatbotWidget';
 import ProtectedRoute from './components/ProtectedRoute';
-import EmployeeChat from './pages/EmployeeChat';
-import Genealogie from './pages/Genealogie';
-import AdminDashboard from './pages/AdminDashboard';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import Restaurant from './pages/Restaurant';
-import VerifyEmail from './pages/VerifyEmail';
+import AdZone from './components/AdZone';
+import PoleNewsSection from './components/PoleNewsSection';
+import { apiClient } from './api/client';
+
+const EmployeeChat = lazy(() => import('./pages/EmployeeChat'));
+const Genealogie = lazy(() => import('./pages/Genealogie'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const Restaurant = lazy(() => import('./pages/Restaurant'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return null;
+}
+
+// ⭐ Tracking visiteurs (une seule fois par session)
+function VisitTracker() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const tracked = sessionStorage.getItem('me_visit_tracked');
+    if (!tracked) {
+      apiClient.post('/api/comptes/track-visit/', { path: pathname })
+        .then(() => sessionStorage.setItem('me_visit_tracked', '1'))
+        .catch(() => {});
+    }
+  }, [pathname]);
+  return null;
+}
+
+function LoadingPage() {
+  return (
+    <div className="min-h-screen bg-brand-dark flex items-center justify-center text-white">
+      <div className="w-12 h-12 border-4 border-brand-yellow border-t-transparent rounded-full animate-spin"></div>
+    </div>
+  );
 }
 
 function AppContent() {
@@ -35,36 +61,39 @@ function AppContent() {
   return (
     <div className="min-h-screen flex flex-col">
       <ScrollToTop />
+      <VisitTracker />
       <Navbar />
       <main className="flex-grow">
-        <Routes>
-          <Route path="/" element={<><Hero /><Activities /><RussiaBranch /></>} />
-          <Route path="/restaurant" element={<Restaurant />} />
-
-          {/* Auth */}
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-
-          {/* ⭐ Vérification d'email (lien reçu par email) */}
-          <Route path="/verify-email/:key" element={<VerifyEmail />} />
-
-          {/* ⭐ Généalogie : page PUBLIQUE (pitch + prix visibles par tous) */}
-          <Route path="/genealogie" element={<Genealogie />} />
-
-          {/* Admin : réservé aux staff */}
-          <Route path="/admin-dashboard" element={
-            <ProtectedRoute requireStaff={true}>
-              <AdminDashboard />
-            </ProtectedRoute>
-          } />
-
-          {/* Chat employés : réservé aux staff */}
-          <Route path="/employes/chat" element={
-            <ProtectedRoute requireStaff={true}>
-              <EmployeeChat />
-            </ProtectedRoute>
-          } />
-        </Routes>
+        <Suspense fallback={<LoadingPage />}>
+          <Routes>
+            <Route path="/" element={
+              <>
+                <Hero />
+                <AdZone position="hero" />
+                <Activities />
+                <AdZone position="middle" />
+                <PoleNewsSection />
+                <RussiaBranch />
+                <AdZone position="bottom" />
+              </>
+            } />
+            <Route path="/restaurant" element={<Restaurant />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/verify-email/:key" element={<VerifyEmail />} />
+            <Route path="/genealogie" element={<Genealogie />} />
+            <Route path="/admin-dashboard" element={
+              <ProtectedRoute requireStaff={true}>
+                <AdminDashboard />
+              </ProtectedRoute>
+            } />
+            <Route path="/employes/chat" element={
+              <ProtectedRoute requireStaff={true}>
+                <EmployeeChat />
+              </ProtectedRoute>
+            } />
+          </Routes>
+        </Suspense>
       </main>
       <Footer />
       {!hideWidget && <ChatbotWidget />}
