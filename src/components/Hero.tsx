@@ -17,18 +17,16 @@ export default function Hero() {
     ticker_speed: 25,
   });
 
-  // Charge les paramètres du site (ticker admin-managed)
   useEffect(() => {
     apiClient.get('/api/comptes/site-settings/')
       .then(res => {
-        // Fusion avec les valeurs par défaut pour ne pas perdre le ticker si réponse partielle
         setSettings(prev => ({
           ticker_enabled: res.data?.ticker_enabled ?? prev.ticker_enabled,
           ticker_text: res.data?.ticker_text || prev.ticker_text,
           ticker_speed: res.data?.ticker_speed || prev.ticker_speed,
         }));
       })
-      .catch(() => { /* fallback par défaut */ });
+      .catch(() => {});
   }, []);
 
   const tickerDuration = Math.max(15, settings.ticker_speed || 25);
@@ -43,30 +41,74 @@ export default function Hero() {
       <div className="relative z-10 text-center px-4 max-w-4xl mx-auto w-full">
         <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
 
-          {/* ⭐ LOGO — ROTATION CONTINUE (mouvement de la Terre sur elle-même) ⭐ */}
-          {/* ⭐ Axe perpendiculaire à l'écran, sens horaire, jamais invisible ⭐ */}
-          <div className="flex justify-center mb-12">
-            <motion.div
-              animate={{ rotate: 360 }}
-              transition={{ repeat: Infinity, duration: 8, ease: 'linear' }}
-              className="w-32 h-32 md:w-40 md:h-40 rounded-full flex items-center justify-center"
-            >
-              <img
-                src="/logo.png"
-                alt="ME INELECT Logo"
-                className="w-full h-full object-contain rounded-full shadow-[0_0_30px_rgba(225,29,72,0.6)]"
-              />
-            </motion.div>
+          {/* ⭐ LOGO — EFFET PIÈCE DE MONNAIE / TOUPIE ⭐ */}
+          {/* Rotation 3D autour de l'axe vertical (Y), double-face pour ne pas disparaître */}
+          <div 
+            className="flex justify-center mb-12"
+            style={{ perspective: '1000px' }}
+          >
+            <div className="relative w-32 h-32 md:w-40 md:h-40">
+              
+              {/* Halo lumineux statique derrière la pièce (reste visible sur la tranche) */}
+              <div 
+                className="absolute inset-0 rounded-full blur-2xl opacity-60 pointer-events-none"
+                style={{ 
+                  background: 'radial-gradient(circle, rgba(225,29,72,0.5), transparent 70%)',
+                }}
+              ></div>
+
+              {/* ⭐ Pièce en rotation 3D ⭐ */}
+              <motion.div
+                animate={{ rotateY: 360 }}
+                transition={{ repeat: Infinity, duration: 8, ease: 'linear' }}
+                style={{
+                  transformStyle: 'preserve-3d',
+                  position: 'relative',
+                  width: '100%',
+                  height: '100%',
+                }}
+              >
+                {/* FACE AVANT — logo normal */}
+                <img
+                  src="/logo.png"
+                  alt="ME INELECT Logo"
+                  style={{
+                    backfaceVisibility: 'hidden',
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    filter: 'drop-shadow(0 0 20px rgba(225,29,72,0.6))',
+                  }}
+                />
+                
+                {/* FACE ARRIÈRE — même logo, retourné 180° (reverso de la pièce) */}
+                <img
+                  src="/logo.png"
+                  alt=""
+                  aria-hidden="true"
+                  style={{
+                    backfaceVisibility: 'hidden',
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    transform: 'rotateY(180deg)',
+                    filter: 'drop-shadow(0 0 20px rgba(225,29,72,0.6))',
+                  }}
+                />
+              </motion.div>
+            </div>
           </div>
 
-          {/* ⭐ BANDE ANNONCE — défile de gauche à droite (Framer Motion, sans dépendance CSS) ⭐ */}
+          {/* ⭐ BANDE ANNONCE — défile de gauche à droite ⭐ */}
           {settings.ticker_enabled && (
             <div className="mb-8 rounded-full overflow-hidden border border-white/10 shadow-lg">
               <div
                 className="flex items-center gap-3 py-2.5 px-4"
-                style={{
-                  background: 'linear-gradient(to right, #e11d48, #fbbf24, #e11d48)',
-                }}
+                style={{ background: 'linear-gradient(to right, #e11d48, #fbbf24, #e11d48)' }}
               >
                 <Megaphone size={18} className="flex-shrink-0" style={{ color: '#0f172a' }} />
                 <div className="flex-1 overflow-hidden">
