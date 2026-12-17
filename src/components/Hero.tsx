@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Globe, Megaphone } from 'lucide-react';
 import { apiClient } from '../api/client';
+import SearchBar from './SearchBar';
 
 interface SiteSettings {
   ticker_enabled: boolean;
@@ -40,76 +41,39 @@ export default function Hero() {
       <div className="relative z-10 text-center px-4 max-w-4xl mx-auto w-full">
         <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
 
-          {/* ⭐ LOGO — EFFET PIÈCE DE MONNAIE / TOUPIE ⭐ */}
+          {/* Logo coin-spin */}
           <div className="flex justify-center mb-12" style={{ perspective: '1000px' }}>
             <div className="relative w-32 h-32 md:w-40 md:h-40">
               <div
                 className="absolute inset-0 rounded-full blur-2xl opacity-60 pointer-events-none"
                 style={{ background: 'radial-gradient(circle, rgba(225,29,72,0.5), transparent 70%)' }}
               ></div>
-
               <motion.div
                 animate={{ rotateY: 360 }}
                 transition={{ repeat: Infinity, duration: 8, ease: 'linear' }}
-                style={{
-                  transformStyle: 'preserve-3d',
-                  position: 'relative',
-                  width: '100%',
-                  height: '100%',
-                }}
+                style={{ transformStyle: 'preserve-3d', position: 'relative', width: '100%', height: '100%' }}
               >
-                <img
-                  src="/logo.png"
-                  alt="ME INELECT Logo"
-                  style={{
-                    backfaceVisibility: 'hidden',
-                    position: 'absolute',
-                    inset: 0,
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'contain',
-                    filter: 'drop-shadow(0 0 20px rgba(225,29,72,0.6))',
-                  }}
-                />
-                <img
-                  src="/logo.png"
-                  alt=""
-                  aria-hidden="true"
-                  style={{
-                    backfaceVisibility: 'hidden',
-                    position: 'absolute',
-                    inset: 0,
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'contain',
-                    transform: 'rotateY(180deg)',
-                    filter: 'drop-shadow(0 0 20px rgba(225,29,72,0.6))',
-                  }}
-                />
+                <img src="/logo.png" alt="ME INELECT Logo"
+                  style={{ backfaceVisibility: 'hidden', position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', filter: 'drop-shadow(0 0 20px rgba(225,29,72,0.6))' }} />
+                <img src="/logo.png" alt="" aria-hidden="true"
+                  style={{ backfaceVisibility: 'hidden', position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', transform: 'rotateY(180deg)', filter: 'drop-shadow(0 0 20px rgba(225,29,72,0.6))' }} />
               </motion.div>
             </div>
           </div>
 
-          {/* ⭐ BANDE ANNONCE — texte BLANC + gradient rouge/orange ⭐ */}
+          {/* Ticker */}
           {settings.ticker_enabled && (
             <div className="mb-8 rounded-full overflow-hidden border border-white/10 shadow-lg">
-              <div
-                className="flex items-center gap-3 py-2.5 px-4"
-                style={{ background: 'linear-gradient(to right, #b91c1c, #ea580c, #b91c1c)' }}
-              >
+              <div className="flex items-center gap-3 py-2.5 px-4"
+                style={{ background: 'linear-gradient(to right, #b91c1c, #ea580c, #b91c1c)' }}>
                 <Megaphone size={18} className="flex-shrink-0 text-white" />
                 <div className="flex-1 overflow-hidden">
-                  <motion.div
-                    animate={{ x: ['-25%', '0%'] }}
+                  <motion.div animate={{ x: ['-25%', '0%'] }}
                     transition={{ repeat: Infinity, duration: tickerDuration, ease: 'linear' }}
-                    style={{ display: 'inline-flex' }}
-                  >
+                    style={{ display: 'inline-flex' }}>
                     {[0, 1, 2, 3].map(i => (
-                      <span
-                        key={i}
-                        className="px-8 whitespace-nowrap font-semibold text-sm text-white"
-                        style={{ textShadow: '0 1px 2px rgba(0,0,0,0.3)' }}
-                      >
+                      <span key={i} className="px-8 whitespace-nowrap font-semibold text-sm text-white"
+                        style={{ textShadow: '0 1px 2px rgba(0,0,0,0.3)' }}>
                         {tickerText}
                       </span>
                     ))}
@@ -132,11 +96,14 @@ export default function Hero() {
             Découvrez un écosystème complet conçu pour votre réussite.
           </p>
 
+          {/* ⭐ BARRE DE RECHERCHE ⭐ */}
+          <div className="mb-8">
+            <SearchBar variant="hero" />
+          </div>
+
           <div className="flex justify-center">
-            <a
-              href="#activites"
-              className="flex items-center justify-center gap-2 bg-brand-yellow text-brand-dark px-10 py-4 rounded-full font-bold text-lg hover:bg-yellow-400 transition-all shadow-glow-yellow hover:-translate-y-1"
-            >
+            <a href="#activites"
+              className="flex items-center justify-center gap-2 bg-brand-yellow text-brand-dark px-10 py-4 rounded-full font-bold text-lg hover:bg-yellow-400 transition-all shadow-glow-yellow hover:-translate-y-1">
               Découvrir nos pôles <ArrowRight size={20} />
             </a>
           </div>

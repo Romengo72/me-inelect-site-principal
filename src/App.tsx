@@ -12,6 +12,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import AdZone from './components/AdZone';
 import AdvertiserBand from './components/AdvertiserBand';
 import PoleNewsSection from './components/PoleNewsSection';
+import ContactForm from './components/ContactForm';
 import { apiClient } from './api/client';
 
 const EmployeeChat = lazy(() => import('./pages/EmployeeChat'));
@@ -21,7 +22,8 @@ const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
 const Restaurant = lazy(() => import('./pages/Restaurant'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
-const MeAds = lazy(() => import('./pages/MeAds'));  // ⭐ NOUVEAU
+const MeAds = lazy(() => import('./pages/MeAds'));
+const SearchResults = lazy(() => import('./pages/SearchResults'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -76,11 +78,13 @@ function AppContent() {
                 <PoleNewsSection />
                 <AdvertiserBand />
                 <RussiaBranch />
+                <ContactForm />
                 <AdZone position="bottom" />
               </>
             } />
+            <Route path="/recherche" element={<SearchResults />} />
             <Route path="/restaurant" element={<Restaurant />} />
-            <Route path="/me-ads" element={<MeAds />} />          {/* ⭐ NOUVELLE ROUTE */}
+            <Route path="/me-ads" element={<MeAds />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/verify-email/:key" element={<VerifyEmail />} />

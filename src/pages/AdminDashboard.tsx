@@ -357,17 +357,104 @@ export default function AdminDashboard() {
 
         {/* ====== TAB 5 : MESSAGES ====== */}
         {activeTab === 'messages' && (
-          <div className="glass-card rounded-2xl p-6 border border-white/10">
-            <h2 className="text-xl font-bold text-white mb-4">Messages de contact</h2>
-            <p className="text-gray-400 text-sm mb-4">
-              Consultez les messages envoyés via le formulaire de contact.
-            </p>
-            <div className="bg-black/30 p-4 rounded-lg text-gray-400 text-sm">
-              ⚠️ Aucun message pour le moment.
-            </div>
-          </div>
+          <MessagesPanel />
         )}
       </div>
+    </div>
+  );
+}
+ 
+ function MessagesPanel() {
+  const [messages, setMessages] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<any>(null);
+
+  const fetchMessages = async () => {
+    setLoading(true);
+    try {
+      const res = await apiClient.get('/api/comptes/contact/messages/');
+      setMessages(res.data || []);
+    } catch { setMessages([]); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { fetchMessages(); }, []);
+
+  const markRead = async (id: number) => {
+    try {
+      await apiClient.post(`/api/comptes/contact/messages/${id}/read/`);
+      fetchMessages();
+    } catch {}
+  };
+
+  if (loading) return <div className="text-center text-gray-400 py-12">Chargement...</div>;
+
+  if (messages.length === 0) return (
+    <div className="glass-card rounded-2xl p-8 border border-white/10 text-center text-gray-500">
+      Aucun message reçu pour le moment.
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center mb-4">
+        <h2 className="text-xl font-bold text-white">Messages de contact ({messages.length})</h2>
+        <button onClick={fetchMessages} className="text-brand-yellow text-sm hover:underline">
+          Rafraîchir
+        </button>
+      </div>
+      {messages.map(m => (
+        <div key={m.id} className={`glass-card p-4 rounded-xl border ${m.is_read ? 'border-white/10' : 'border-brand-yellow'}`}>
+          <div className="flex justify-between items-start gap-4 flex-wrap">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                {!m.is_read && <span className="w-2 h-2 bg-brand-red rounded-full animate-pulse"></span>}
+                <span className="font-bold text-white">{m.name}</span>
+                <span className="text-gray-400 text-sm">&lt;{m.email}&gt;</span>
+              </div>
+              <p className="text-brand-yellow text-sm font-semibold mb-2">{m.subject}</p>
+              <p className="text-gray-300 text-sm whitespace-pre-wrap line-clamp-3">{m.message}</p>
+              <p className="text-gray-500 text-xs mt-2">
+                {new Date(m.created_at).toLocaleString('fr-FR')}
+                {m.phone && ` • 📞 ${m.phone}`}
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <button onClick={() => setSelected(m)} className="text-xs bg-white/10 hover:bg-white/20 text-white px-3 py-1 rounded">
+                Voir
+              </button>
+              {!m.is_read && (
+                <button onClick={() => markRead(m.id)} className="text-xs bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded">
+                  Marquer lu
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      ))}
+
+      {selected && (
+        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4" onClick={() => setSelected(null)}>
+          <div className="glass-card rounded-2xl p-8 max-w-2xl w-full border border-white/20 max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-start mb-4">
+              <h3 className="text-xl font-bold text-white">{selected.subject}</h3>
+              <button onClick={() => setSelected(null)} className="text-gray-400 hover:text-white text-2xl">×</button>
+            </div>
+            <p className="text-gray-400 text-sm mb-4">
+              De : <strong className="text-white">{selected.name}</strong> ({selected.email})<br/>
+              {selected.phone && <>📞 {selected.phone}<br/></>}
+              📅 {new Date(selected.created_at).toLocaleString('fr-FR')}
+            </p>
+            <div className="bg-black/30 p-4 rounded-lg">
+              <p className="text-gray-200 whitespace-pre-wrap">{selected.message}</p>
+            </div>
+            <a href={`mailto:${selected.email}?subject=RE: ${selected.subject}`}
+               className="mt-4 inline-block bg-brand-yellow text-brand-dark px-6 py-2 rounded-lg font-bold">
+              Répondre par email
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
