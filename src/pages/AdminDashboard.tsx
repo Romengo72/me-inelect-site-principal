@@ -6,8 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import {
   Users, Dna, ShoppingBag, DollarSign, LogOut, ArrowLeft,
   Settings, Utensils, Trophy, Lock, BarChart3, ShieldCheck,
-  MessageSquare, Eye, UserCheck, Check, X, Crown, Star, Zap,
-  TrendingUp, Receipt, Clock, AlertCircle,
+  MessageSquare, Check, X, Crown, Star, Zap,
+  TrendingUp, Receipt, Clock,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
