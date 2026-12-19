@@ -41,27 +41,49 @@ export default function Hero() {
       <div className="relative z-10 text-center px-4 max-w-4xl mx-auto w-full">
         <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
 
-          {/* Logo coin-spin */}
+          {/* ⭐ LOGO — CERCLE NOIR + BORD ROUGE + EFFET PIÈCE ⭐ */}
           <div className="flex justify-center mb-12" style={{ perspective: '1000px' }}>
             <div className="relative w-32 h-32 md:w-40 md:h-40">
+              {/* Halo lumineux derrière */}
               <div
-                className="absolute inset-0 rounded-full blur-2xl opacity-60 pointer-events-none"
-                style={{ background: 'radial-gradient(circle, rgba(225,29,72,0.5), transparent 70%)' }}
+                className="absolute inset-0 rounded-full blur-2xl opacity-70 pointer-events-none"
+                style={{ background: 'radial-gradient(circle, rgba(225,29,72,0.6), transparent 70%)' }}
               ></div>
+
+              {/* Pièce en rotation 3D */}
               <motion.div
                 animate={{ rotateY: 360 }}
                 transition={{ repeat: Infinity, duration: 8, ease: 'linear' }}
                 style={{ transformStyle: 'preserve-3d', position: 'relative', width: '100%', height: '100%' }}
               >
-                <img src="/logo.png" alt="ME INELECT Logo"
-                  style={{ backfaceVisibility: 'hidden', position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', filter: 'drop-shadow(0 0 20px rgba(225,29,72,0.6))' }} />
-                <img src="/logo.png" alt="" aria-hidden="true"
-                  style={{ backfaceVisibility: 'hidden', position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', transform: 'rotateY(180deg)', filter: 'drop-shadow(0 0 20px rgba(225,29,72,0.6))' }} />
+                {/* FACE AVANT — cercle rouge sur fond noir */}
+                <div
+                  className="absolute inset-0 rounded-full bg-brand-dark border-4 border-brand-red overflow-hidden shadow-[0_0_30px_rgba(225,29,72,0.7)]"
+                  style={{ backfaceVisibility: 'hidden' }}
+                >
+                  <img
+                    src="/logo.png"
+                    alt="ME INELECT Logo"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                {/* FACE ARRIÈRE — même badge */}
+                <div
+                  className="absolute inset-0 rounded-full bg-brand-dark border-4 border-brand-red overflow-hidden shadow-[0_0_30px_rgba(225,29,72,0.7)]"
+                  style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+                >
+                  <img
+                    src="/logo.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
               </motion.div>
             </div>
           </div>
 
-          {/* Ticker */}
+          {/* Bande annonce */}
           {settings.ticker_enabled && (
             <div className="mb-8 rounded-full overflow-hidden border border-white/10 shadow-lg">
               <div className="flex items-center gap-3 py-2.5 px-4"
@@ -96,7 +118,7 @@ export default function Hero() {
             Découvrez un écosystème complet conçu pour votre réussite.
           </p>
 
-          {/* ⭐ BARRE DE RECHERCHE ⭐ */}
+          {/* Barre de recherche */}
           <div className="mb-8">
             <SearchBar variant="hero" />
           </div>
