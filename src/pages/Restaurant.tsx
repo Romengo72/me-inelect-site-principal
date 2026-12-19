@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Utensils, ShoppingCart, Plus, Minus, X, Clock, Star,
-  CheckCircle, ArrowLeft, Trash2, Send, Crown,
+  CheckCircle, ArrowLeft, Trash2, Send, Crown, Lock, LogIn,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -32,6 +32,7 @@ interface CartItem extends MenuItem {
 
 export default function Restaurant() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [menu, setMenu] = useState<Category[]>([]);
   const [clientCategory, setClientCategory] = useState('simple');
   const [discountPercent, setDiscountPercent] = useState(0);
@@ -54,6 +55,17 @@ export default function Restaurant() {
     payment_method: 'cash',
     notes: '',
   });
+
+  // ⭐ Pré-remplir le formulaire avec les infos de l'utilisateur connecté
+  useEffect(() => {
+    if (user) {
+      setForm(prev => ({
+        ...prev,
+        customer_name: prev.customer_name || user.username || '',
+        customer_email: prev.customer_email || user.email || '',
+      }));
+    }
+  }, [user]);
 
   useEffect(() => {
     apiClient.get('/api/restaurant/menu/')
@@ -95,6 +107,15 @@ export default function Restaurant() {
     return new Intl.NumberFormat('fr-FR').format(num) + ' FCFA';
   };
 
+  // ⭐ Vérifie l'authentification avant de commander
+  const handleCheckoutClick = () => {
+    if (!user) {
+      navigate('/login', { state: { from: '/restaurant' } });
+      return;
+    }
+    setCheckoutMode(true);
+  };
+
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -109,7 +130,12 @@ export default function Restaurant() {
       setCheckoutMode(false);
       setCartOpen(false);
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Erreur lors de la commande.');
+      if (err.response?.status === 401) {
+        setError('Vous devez être connecté pour commander.');
+        setTimeout(() => navigate('/login', { state: { from: '/restaurant' } }), 1500);
+      } else {
+        setError(err.response?.data?.error || 'Erreur lors de la commande.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -166,6 +192,25 @@ export default function Restaurant() {
   return (
     <div className="min-h-screen bg-brand-dark pt-24 pb-20">
 
+      {/* Bannière si non connecté */}
+      {!user && (
+        <div className="max-w-6xl mx-auto px-4 mb-6">
+          <div className="glass-card rounded-2xl p-4 border border-brand-yellow/30 flex items-center justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-3">
+              <Lock size={20} className="text-brand-yellow" />
+              <div>
+                <p className="text-white font-semibold">Connectez-vous pour commander</p>
+                <p className="text-gray-400 text-xs">La commande est réservée aux utilisateurs inscrits</p>
+              </div>
+            </div>
+            <Link to="/login" state={{ from: '/restaurant' }}
+                  className="flex items-center gap-2 bg-brand-yellow text-brand-dark px-4 py-2 rounded-full font-bold text-sm hover:bg-yellow-400 transition">
+              <LogIn size={14} /> Connexion / Inscription
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* HERO */}
       <section className="relative py-12 px-4 overflow-hidden">
         <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-orange-500 rounded-full mix-blend-screen filter blur-[150px] opacity-20 pointer-events-none"></div>
@@ -182,7 +227,6 @@ export default function Restaurant() {
               Découvrez notre cuisine, nos spécialités camerounaises et nos plats faits maison.
             </p>
 
-            {/* ⭐ Bandeau catégorie client */}
             {clientCategory !== 'simple' && (
               <div className="inline-flex items-center gap-2 mt-6 px-4 py-2 rounded-full bg-gradient-to-r from-purple-600 to-orange-500 text-white font-bold">
                 <Crown size={16} />
@@ -362,6 +406,12 @@ export default function Restaurant() {
                       className="w-full bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-brand-yellow" />
                   </div>
                   <div>
+                    <label className="block text-sm text-gray-300 mb-1">Email</label>
+                    <input type="email" value={form.customer_email}
+                      onChange={(e) => setForm({ ...form, customer_email: e.target.value })}
+                      className="w-full bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-brand-yellow" />
+                  </div>
+                  <div>
                     <label className="block text-sm text-gray-300 mb-1">Mode de réception</label>
                     <select value={form.delivery_type}
                       onChange={(e) => setForm({ ...form, delivery_type: e.target.value })}
@@ -429,9 +479,13 @@ export default function Restaurant() {
 
             {!checkoutMode && cart.length > 0 && (
               <div className="p-6 border-t border-white/10">
-                <button onClick={() => setCheckoutMode(true)}
+                <button onClick={handleCheckoutClick}
                   className="w-full bg-brand-yellow hover:bg-yellow-400 text-brand-dark font-bold py-4 rounded-xl transition-all flex items-center justify-center gap-2">
-                  Commander maintenant — {formatPrice(cartTotal)}
+                  {user ? (
+                    <>Commander maintenant — {formatPrice(cartTotal)}</>
+                  ) : (
+                    <><LogIn size={18} /> Connectez-vous pour commander</>
+                  )}
                 </button>
               </div>
             )}
