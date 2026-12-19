@@ -3,16 +3,18 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Utensils, ShoppingCart, Plus, Minus, X, Clock, Star,
-  CheckCircle, ArrowLeft, Trash2, Send,
+  CheckCircle, ArrowLeft, Trash2, Send, Crown,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 interface MenuItem {
   id: number;
   name: string;
   description: string;
   price: string;
+  base_price: string;
   image: string | null;
   is_featured: boolean;
   preparation_time: string;
@@ -29,7 +31,10 @@ interface CartItem extends MenuItem {
 }
 
 export default function Restaurant() {
+  const { user } = useAuth();
   const [menu, setMenu] = useState<Category[]>([]);
+  const [clientCategory, setClientCategory] = useState('simple');
+  const [discountPercent, setDiscountPercent] = useState(0);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<number | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -53,12 +58,17 @@ export default function Restaurant() {
   useEffect(() => {
     apiClient.get('/api/restaurant/menu/')
       .then(res => {
-        setMenu(res.data || []);
-        if (res.data && res.data.length > 0) setActiveCategory(res.data[0].id);
+        const data = res.data || {};
+        setMenu(data.categories || []);
+        setClientCategory(data.client_category || 'simple');
+        setDiscountPercent(data.restaurant_discount_percent || 0);
+        if (data.categories && data.categories.length > 0) {
+          setActiveCategory(data.categories[0].id);
+        }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+  }, [user]);
 
   const addToCart = (item: MenuItem) => {
     setCart(prev => {
@@ -113,7 +123,6 @@ export default function Restaurant() {
     );
   }
 
-  // Écran de succès
   if (orderSuccess) {
     return (
       <div className="min-h-screen bg-brand-dark pt-32 pb-20 px-4">
@@ -171,8 +180,16 @@ export default function Restaurant() {
             <h1 className="text-4xl md:text-5xl font-black text-white mb-4">Me_Restaurant</h1>
             <p className="text-gray-300 text-lg max-w-2xl mx-auto">
               Découvrez notre cuisine, nos spécialités camerounaises et nos plats faits maison.
-              Commandez en ligne, livraison rapide à Yaoundé !
             </p>
+
+            {/* ⭐ Bandeau catégorie client */}
+            {clientCategory !== 'simple' && (
+              <div className="inline-flex items-center gap-2 mt-6 px-4 py-2 rounded-full bg-gradient-to-r from-purple-600 to-orange-500 text-white font-bold">
+                <Crown size={16} />
+                Vous êtes {clientCategory.toUpperCase()}
+                {discountPercent > 0 && <span>— Remise {discountPercent}%</span>}
+              </div>
+            )}
           </motion.div>
         </div>
       </section>
@@ -207,41 +224,49 @@ export default function Restaurant() {
                 <p className="text-gray-400 text-sm mb-6 italic">{currentCategory.description}</p>
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {currentCategory.items.map((item, i) => (
-                  <motion.div key={item.id}
-                    initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
-                    className="glass-card rounded-2xl overflow-hidden border border-white/10 hover:border-brand-yellow transition-all group">
-                    {item.image && (
-                      <div className="relative h-48 overflow-hidden">
-                        <img src={item.image} alt={item.name}
-                             className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                        {item.is_featured && (
-                          <div className="absolute top-3 right-3 bg-brand-yellow text-brand-dark px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1">
-                            <Star size={12} /> Populaire
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    <div className="p-6">
-                      <h3 className="text-lg font-bold text-white mb-1">{item.name}</h3>
-                      {item.description && (
-                        <p className="text-gray-400 text-sm mb-3 line-clamp-2">{item.description}</p>
+                {currentCategory.items.map((item, i) => {
+                  const hasDiscount = parseFloat(item.price) < parseFloat(item.base_price);
+                  return (
+                    <motion.div key={item.id}
+                      initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
+                      className="glass-card rounded-2xl overflow-hidden border border-white/10 hover:border-brand-yellow transition-all group">
+                      {item.image && (
+                        <div className="relative h-48 overflow-hidden">
+                          <img src={item.image} alt={item.name}
+                               className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                          {item.is_featured && (
+                            <div className="absolute top-3 right-3 bg-brand-yellow text-brand-dark px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1">
+                              <Star size={12} /> Populaire
+                            </div>
+                          )}
+                        </div>
                       )}
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-2xl font-black text-brand-yellow">{formatPrice(item.price)}</span>
-                        {item.preparation_time && (
-                          <span className="text-xs text-gray-500 flex items-center gap-1">
-                            <Clock size={12} /> {item.preparation_time}
-                          </span>
+                      <div className="p-6">
+                        <h3 className="text-lg font-bold text-white mb-1">{item.name}</h3>
+                        {item.description && (
+                          <p className="text-gray-400 text-sm mb-3 line-clamp-2">{item.description}</p>
                         )}
+                        <div className="flex items-center justify-between mb-3">
+                          <div>
+                            {hasDiscount && (
+                              <p className="text-xs text-gray-500 line-through">{formatPrice(item.base_price)}</p>
+                            )}
+                            <span className="text-2xl font-black text-brand-yellow">{formatPrice(item.price)}</span>
+                          </div>
+                          {item.preparation_time && (
+                            <span className="text-xs text-gray-500 flex items-center gap-1">
+                              <Clock size={12} /> {item.preparation_time}
+                            </span>
+                          )}
+                        </div>
+                        <button onClick={() => addToCart(item)}
+                          className="w-full bg-brand-red hover:bg-red-700 text-white py-2.5 rounded-xl font-bold transition-all flex items-center justify-center gap-2">
+                          <Plus size={18} /> Ajouter au panier
+                        </button>
                       </div>
-                      <button onClick={() => addToCart(item)}
-                        className="w-full bg-brand-red hover:bg-red-700 text-white py-2.5 rounded-xl font-bold transition-all flex items-center justify-center gap-2">
-                        <Plus size={18} /> Ajouter au panier
-                      </button>
-                    </div>
-                  </motion.div>
-                ))}
+                    </motion.div>
+                  );
+                })}
               </div>
             </div>
           )}
