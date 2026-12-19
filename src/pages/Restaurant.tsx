@@ -30,6 +30,8 @@ interface CartItem extends MenuItem {
   quantity: number;
 }
 
+const CART_STORAGE_KEY = 'me_restaurant_cart';
+
 export default function Restaurant() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -38,7 +40,17 @@ export default function Restaurant() {
   const [discountPercent, setDiscountPercent] = useState(0);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<number | null>(null);
-  const [cart, setCart] = useState<CartItem[]>([]);
+
+  // ⭐ Panier persistant depuis localStorage
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(CART_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutMode, setCheckoutMode] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState<any>(null);
@@ -56,7 +68,7 @@ export default function Restaurant() {
     notes: '',
   });
 
-  // ⭐ Pré-remplir le formulaire avec les infos de l'utilisateur connecté
+  // ⭐ Pré-remplissage du formulaire
   useEffect(() => {
     if (user) {
       setForm(prev => ({
@@ -66,6 +78,17 @@ export default function Restaurant() {
       }));
     }
   }, [user]);
+
+  // ⭐ Sauvegarde automatique du panier dans localStorage
+  useEffect(() => {
+    try {
+      if (cart.length > 0) {
+        localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+      } else {
+        localStorage.removeItem(CART_STORAGE_KEY);
+      }
+    } catch { /* ignore */ }
+  }, [cart]);
 
   useEffect(() => {
     apiClient.get('/api/restaurant/menu/')
@@ -91,7 +114,9 @@ export default function Restaurant() {
       return [...prev, { ...item, quantity: 1 }];
     });
   };
+
   const removeFromCart = (id: number) => setCart(prev => prev.filter(i => i.id !== id));
+
   const updateQuantity = (id: number, qty: number) => {
     if (qty <= 0) return removeFromCart(id);
     setCart(prev => prev.map(i => i.id === id ? { ...i, quantity: qty } : i));
@@ -107,7 +132,7 @@ export default function Restaurant() {
     return new Intl.NumberFormat('fr-FR').format(num) + ' FCFA';
   };
 
-  // ⭐ Vérifie l'authentification avant de commander
+  // ⭐ Vérification auth au checkout
   const handleCheckoutClick = () => {
     if (!user) {
       navigate('/login', { state: { from: '/restaurant' } });
@@ -127,6 +152,7 @@ export default function Restaurant() {
       });
       setOrderSuccess(response.data);
       setCart([]);
+      localStorage.removeItem(CART_STORAGE_KEY);
       setCheckoutMode(false);
       setCartOpen(false);
     } catch (err: any) {
@@ -192,7 +218,7 @@ export default function Restaurant() {
   return (
     <div className="min-h-screen bg-brand-dark pt-24 pb-20">
 
-      {/* Bannière si non connecté */}
+      {/* ⭐ Bannière si non connecté */}
       {!user && (
         <div className="max-w-6xl mx-auto px-4 mb-6">
           <div className="glass-card rounded-2xl p-4 border border-brand-yellow/30 flex items-center justify-between gap-4 flex-wrap">

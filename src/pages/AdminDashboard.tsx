@@ -7,7 +7,7 @@ import {
   Users, Dna, ShoppingBag, DollarSign, LogOut, ArrowLeft,
   Settings, Utensils, Trophy, Lock, BarChart3, ShieldCheck,
   MessageSquare, Check, X, Crown, Star, Zap,
-  TrendingUp, Receipt, Clock,
+  TrendingUp, Receipt, Clock, Briefcase, UserCog,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -51,6 +51,12 @@ const CATEGORY_COLORS: Record<string, string> = {
   legendaire: 'from-brand-red to-orange-500',
 };
 
+const ROLE_STYLES: Record<string, { label: string; color: string; icon: any }> = {
+  client: { label: 'Client', color: 'bg-slate-500/20 text-slate-300', icon: <Users size={14} /> },
+  gestionnaire: { label: 'Gestionnaire', color: 'bg-blue-500/20 text-blue-300', icon: <Briefcase size={14} /> },
+  admin: { label: 'Administrateur', color: 'bg-brand-red/20 text-brand-red', icon: <Crown size={14} /> },
+};
+
 export default function AdminDashboard() {
   const { logout, user } = useAuth();
   const [financial, setFinancial] = useState<FinancialData | null>(null);
@@ -60,6 +66,9 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<Tab>('financial');
   const [editingClient, setEditingClient] = useState<any>(null);
   const navigate = useNavigate();
+
+  const isSuperuser = !!user?.is_superuser;
+  const userRole = isSuperuser ? 'admin' : (user?.role || 'gestionnaire');
 
   const fetchAll = async () => {
     setLoading(true);
@@ -72,7 +81,7 @@ export default function AdminDashboard() {
       setClients(cliRes.data || []);
     } catch (err: any) {
       if (err.response?.status === 403 || err.response?.status === 401) {
-        setError("Accès refusé. Connectez-vous en tant qu'administrateur.");
+        setError("Accès refusé. Connectez-vous en tant qu'administrateur ou gestionnaire.");
       } else {
         setError("Erreur de connexion au serveur.");
       }
@@ -93,8 +102,8 @@ export default function AdminDashboard() {
       });
       setEditingClient(null);
       fetchAll();
-    } catch (err) {
-      alert('Erreur lors de la mise à jour');
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Erreur lors de la mise à jour');
     }
   };
 
@@ -133,9 +142,18 @@ export default function AdminDashboard() {
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
           <div>
             <h1 className="text-3xl font-black text-white">Tableau de Bord</h1>
-            <p className="text-gray-400 mt-1">
+            <p className="text-gray-400 mt-1 flex items-center gap-2 flex-wrap">
               <span className="text-brand-yellow font-semibold">{user?.username}</span>
-              {user?.is_superuser && <span className="ml-2 text-xs bg-brand-red px-2 py-1 rounded-full">Super Admin</span>}
+              {isSuperuser && (
+                <span className="text-xs bg-brand-red px-2 py-1 rounded-full flex items-center gap-1">
+                  <Crown size={11} /> Administrateur
+                </span>
+              )}
+              {!isSuperuser && userRole === 'gestionnaire' && (
+                <span className="text-xs bg-blue-600 px-2 py-1 rounded-full flex items-center gap-1">
+                  <Briefcase size={11} /> Gestionnaire
+                </span>
+              )}
             </p>
           </div>
           <div className="flex gap-2">
@@ -147,6 +165,19 @@ export default function AdminDashboard() {
             </button>
           </div>
         </div>
+
+        {/* Info banner pour gestionnaire */}
+        {!isSuperuser && (
+          <div className="glass-card rounded-xl p-4 mb-6 border border-blue-500/30 bg-blue-500/5">
+            <p className="text-blue-300 text-sm flex items-start gap-2">
+              <Briefcase size={18} className="flex-shrink-0 mt-0.5" />
+              <span>
+                <strong>Mode Gestionnaire</strong> — Vous gérez les finances, les clients, les commandes et les modules de la structure.
+                Certaines actions (attribution du rôle Administrateur) sont réservées au superuser.
+              </span>
+            </p>
+          </div>
+        )}
 
         {/* Tabs */}
         <div className="flex flex-wrap gap-2 mb-8 border-b border-white/10 pb-4">
@@ -165,7 +196,6 @@ export default function AdminDashboard() {
         {/* ============ TAB 1 : FINANCES ============ */}
         {activeTab === 'financial' && (
           <div className="space-y-8">
-
             <div>
               <h2 className="text-sm font-bold uppercase tracking-wider text-gray-500 mb-4 flex items-center gap-2">
                 <TrendingUp size={16} /> Revenus ME INELECT
@@ -320,10 +350,10 @@ export default function AdminDashboard() {
             </div>
 
             <div className="glass-card rounded-2xl p-6 border border-white/10">
-              <div className="flex justify-between items-center mb-4">
+              <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
                 <h2 className="text-xl font-bold text-white">Gestion des clients ({clients.length})</h2>
                 <p className="text-xs text-gray-500">
-                  💡 Modifiez la catégorie et les permissions pour chaque client
+                  💡 Catégorie + rôle + permissions
                 </p>
               </div>
               <div className="overflow-x-auto">
@@ -331,56 +361,62 @@ export default function AdminDashboard() {
                   <thead className="text-xs uppercase bg-white/5 text-gray-400">
                     <tr>
                       <th className="px-4 py-3 rounded-tl-lg">Client</th>
+                      <th className="px-4 py-3">Rôle</th>
                       <th className="px-4 py-3">Catégorie</th>
                       <th className="px-4 py-3">Généalogie</th>
                       <th className="px-4 py-3">Shop -%</th>
                       <th className="px-4 py-3">Resto -%</th>
-                      <th className="px-4 py-3">Paris</th>
                       <th className="px-4 py-3 rounded-tr-lg">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {clients.map((c) => (
-                      <tr key={c.user_id} className="border-b border-white/5 hover:bg-white/5">
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-white">{c.username}</div>
-                          <div className="text-xs text-gray-500">{c.email}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`inline-block px-2 py-1 rounded-full text-xs font-bold uppercase ${
-                            c.category === 'legendaire' ? 'bg-brand-red/20 text-brand-red' :
-                            c.category === 'vip' ? 'bg-purple-500/20 text-purple-400' :
-                            c.category === 'premium' ? 'bg-blue-500/20 text-blue-400' :
-                            'bg-slate-500/20 text-slate-400'
-                          }`}>
-                            {c.category}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          {c.can_access_genealogy ? <Check className="text-green-400" size={16} /> : <X className="text-red-400" size={16} />}
-                        </td>
-                        <td className="px-4 py-3 text-gray-300">{c.shop_discount_percent}%</td>
-                        <td className="px-4 py-3 text-gray-300">{c.restaurant_discount_percent}%</td>
-                        <td className="px-4 py-3">
-                          {c.can_access_legend ? <Check className="text-green-400" size={16} /> : <X className="text-red-400" size={16} />}
-                        </td>
-                        <td className="px-4 py-3">
-                          <button onClick={() => setEditingClient(c)}
-                            className="text-brand-yellow hover:text-yellow-400 text-xs font-semibold">
-                            Modifier
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {clients.map((c) => {
+                      const roleInfo = ROLE_STYLES[c.role] || ROLE_STYLES.client;
+                      return (
+                        <tr key={c.user_id} className="border-b border-white/5 hover:bg-white/5">
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-white">{c.username}</div>
+                            <div className="text-xs text-gray-500">{c.email}</div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold ${roleInfo.color}`}>
+                              {roleInfo.icon} {roleInfo.label}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className={`inline-block px-2 py-1 rounded-full text-xs font-bold uppercase ${
+                              c.category === 'legendaire' ? 'bg-brand-red/20 text-brand-red' :
+                              c.category === 'vip' ? 'bg-purple-500/20 text-purple-400' :
+                              c.category === 'premium' ? 'bg-blue-500/20 text-blue-400' :
+                              'bg-slate-500/20 text-slate-400'
+                            }`}>
+                              {c.category}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            {c.can_access_genealogy ? <Check className="text-green-400" size={16} /> : <X className="text-red-400" size={16} />}
+                          </td>
+                          <td className="px-4 py-3 text-gray-300">{c.shop_discount_percent}%</td>
+                          <td className="px-4 py-3 text-gray-300">{c.restaurant_discount_percent}%</td>
+                          <td className="px-4 py-3">
+                            <button onClick={() => setEditingClient(c)}
+                              className="text-brand-yellow hover:text-yellow-400 text-xs font-semibold">
+                              Modifier
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             </div>
 
+            {/* Modal édition */}
             {editingClient && (
               <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
                    onClick={() => setEditingClient(null)}>
-                <div className="glass-card rounded-2xl p-8 max-w-lg w-full border border-white/20"
+                <div className="glass-card rounded-2xl p-8 max-w-lg w-full border border-white/20 max-h-[90vh] overflow-y-auto"
                      onClick={e => e.stopPropagation()}>
                   <div className="flex justify-between items-start mb-6">
                     <div>
@@ -391,6 +427,50 @@ export default function AdminDashboard() {
                   </div>
 
                   <div className="space-y-4">
+                    {/* ⭐ Rôle dans la structure */}
+                    <div>
+                      <label className="block text-sm text-gray-300 mb-2 flex items-center gap-2">
+                        <UserCog size={14} /> Rôle dans la structure
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { id: 'client', label: 'Client', color: 'from-slate-500 to-slate-700' },
+                          { id: 'gestionnaire', label: 'Gestionnaire', color: 'from-blue-500 to-blue-700' },
+                          { id: 'admin', label: 'Admin', color: 'from-brand-red to-orange-500' },
+                        ].map(r => {
+                          const isAdminRole = r.id === 'admin';
+                          const canAssignAdmin = isSuperuser;
+                          const disabled = isAdminRole && !canAssignAdmin;
+                          const isCurrent = (editingClient.role || 'client') === r.id ||
+                            (isAdminRole && editingClient.is_superuser);
+
+                          return (
+                            <button
+                              key={r.id}
+                              onClick={() => !disabled && setEditingClient({ ...editingClient, role: r.id })}
+                              disabled={disabled}
+                              className={`p-2 rounded-lg text-xs font-bold transition-all ${
+                                isCurrent
+                                  ? `bg-gradient-to-r ${r.color} text-white`
+                                  : disabled
+                                    ? 'bg-white/5 text-gray-600 cursor-not-allowed'
+                                    : 'bg-white/5 text-gray-300 hover:bg-white/10'
+                              }`}
+                            >
+                              {r.label}
+                              {disabled && <div className="text-[9px] mt-0.5 font-normal">(superuser)</div>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[10px] text-gray-500 mt-2">
+                        💼 <strong>Gestionnaire</strong> = accès complet admin (finances, clients, commandes, Django admin) sauf Me2/3Legend.
+                        <br />
+                        👑 <strong>Admin</strong> = superuser (tous les droits + Me2/3Legend).
+                      </p>
+                    </div>
+
+                    {/* Catégorie */}
                     <div>
                       <label className="block text-sm text-gray-300 mb-2">Catégorie</label>
                       <div className="grid grid-cols-2 gap-2">
@@ -408,6 +488,7 @@ export default function AdminDashboard() {
                       </div>
                     </div>
 
+                    {/* Permissions granulaires */}
                     <div className="space-y-2">
                       <label className="flex items-center justify-between p-3 bg-white/5 rounded-lg cursor-pointer">
                         <span className="text-sm text-gray-300">Accès Généalogie</span>
@@ -423,6 +504,7 @@ export default function AdminDashboard() {
                       </label>
                     </div>
 
+                    {/* Remises */}
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs text-gray-400 mb-1">Remise Me_Shop (%)</label>
@@ -504,9 +586,10 @@ export default function AdminDashboard() {
         {/* ============ TAB 4 : EMPLOYÉS ============ */}
         {activeTab === 'employees' && (
           <div className="glass-card rounded-2xl p-6 border border-white/10">
-            <h2 className="text-xl font-bold text-white mb-4">Employés</h2>
+            <h2 className="text-xl font-bold text-white mb-4">Employés & Gestionnaires</h2>
             <p className="text-gray-400 text-sm mb-4">
-              Pour gérer les employés (staff), utilisez Django Admin.
+              Pour gérer les employés (staff, groupes, permissions Django), utilisez Django Admin.
+              Le groupe <code className="text-brand-yellow">Gestionnaires</code> reçoit automatiquement toutes les permissions.
             </p>
             <a href="https://api-shop.me-inelect-online.cm/admin/auth/user/"
                target="_blank" rel="noopener noreferrer"
@@ -529,11 +612,16 @@ export default function AdminDashboard() {
               <h3 className="text-lg font-bold text-white mb-2">🍽️ Me_Restaurant</h3>
               <p className="text-gray-400 text-sm">Menu et commandes.</p>
             </Link>
-            <a href="https://paris.me-inelect-online.cm" target="_blank" className="glass-card p-6 rounded-2xl border border-white/10 hover:border-brand-yellow transition-all">
-              <div className="p-3 bg-purple-500/20 rounded-xl text-purple-400 inline-block mb-4"><Trophy size={28} /></div>
-              <h3 className="text-lg font-bold text-white mb-2">⚽ Me2/3Legend</h3>
-              <p className="text-gray-400 text-sm">Paris sportifs.</p>
-            </a>
+
+            {/* ⭐ Me2/3Legend — visible uniquement pour les superusers */}
+            {isSuperuser && (
+              <a href="https://paris.me-inelect-online.cm" target="_blank" className="glass-card p-6 rounded-2xl border border-white/10 hover:border-brand-yellow transition-all">
+                <div className="p-3 bg-purple-500/20 rounded-xl text-purple-400 inline-block mb-4"><Trophy size={28} /></div>
+                <h3 className="text-lg font-bold text-white mb-2">⚽ Me2/3Legend</h3>
+                <p className="text-gray-400 text-sm">Paris sportifs.</p>
+              </a>
+            )}
+
             <a href="https://shop.me-inelect-online.cm" target="_blank" className="glass-card p-6 rounded-2xl border border-white/10 hover:border-brand-yellow transition-all">
               <div className="p-3 bg-brand-red/20 rounded-xl text-brand-red inline-block mb-4"><ShoppingBag size={28} /></div>
               <h3 className="text-lg font-bold text-white mb-2">🛒 Me_Shop</h3>
