@@ -1,5 +1,5 @@
 // src/context/AuthContext.tsx
-import { createContext, useState, useContext, useEffect, useRef } from 'react';
+import { createContext, useState, useContext, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { apiClient } from '@/api/client';
 
@@ -22,9 +22,10 @@ export interface User {
 interface AuthContextType {
   user: User | null;
   token: string | null;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<User>;
   register: (username: string, email: string, password1: string, password2: string) => Promise<void>;
   logout: () => Promise<void>;
+  loading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -32,48 +33,69 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(localStorage.getItem('access_token'));
   const [user, setUser] = useState<User | null>(null);
-  const isLoggingIn = useRef(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (isLoggingIn.current) return;
-    if (token) {
-      apiClient.get('/api/auth/user/')
-        .then(res => setUser(res.data))
-        .catch(() => {
+    let cancelled = false;
+
+    // Pas de token → pas connecté
+    if (!token) {
+      setUser(null);
+      setLoading(false);
+      return;
+    }
+
+    // Si user est déjà set (par login), on saute le fetch
+    // → évite le double appel /api/auth/user/ après login
+    if (user) {
+      setLoading(false);
+      return;
+    }
+
+    apiClient.get('/api/auth/user/')
+      .then(res => {
+        if (!cancelled) setUser(res.data);
+      })
+      .catch(() => {
+        if (!cancelled) {
           localStorage.removeItem('access_token');
           setToken(null);
           setUser(null);
-        });
-    } else {
-      setUser(null);
-    }
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => { cancelled = true; };
   }, [token]);
 
-  const login = async (username: string, password: string) => {
-    isLoggingIn.current = true;
-    try {
-      const response = await apiClient.post('/api/auth/login/', { username, password });
-      const tokenValue = response.data.key || response.data.access || response.data.access_token;
-      localStorage.setItem('access_token', tokenValue);
+  const login = async (username: string, password: string): Promise<User> => {
+    const response = await apiClient.post('/api/auth/login/', { username, password });
+    const tokenValue = response.data.key || response.data.access || response.data.access_token;
+    localStorage.setItem('access_token', tokenValue);
 
-      const userResponse = await apiClient.get('/api/auth/user/', {
-        headers: { Authorization: `Token ${tokenValue}` },
-      });
-      setUser(userResponse.data);
-      setToken(tokenValue);
+    const userResponse = await apiClient.get('/api/auth/user/', {
+      headers: { Authorization: `Token ${tokenValue}` },
+    });
 
-      const panierId = localStorage.getItem('panier_id');
-      if (panierId) {
-        try {
-          await apiClient.post('/panier/api/fusion/', { panier_id: parseInt(panierId) });
-          localStorage.removeItem('panier_id');
-        } catch (err) {
-          console.warn("Fusion du panier échouée", err);
-        }
+    // Set user AVANT token pour que l'effect ne fasse pas de double fetch
+    setUser(userResponse.data);
+    setToken(tokenValue);
+    setLoading(false);
+
+    // Fusion du panier anonyme si existant
+    const panierId = localStorage.getItem('panier_id');
+    if (panierId) {
+      try {
+        await apiClient.post('/panier/api/fusion/', { panier_id: parseInt(panierId) });
+        localStorage.removeItem('panier_id');
+      } catch (err) {
+        console.warn("Fusion du panier échouée", err);
       }
-    } finally {
-      isLoggingIn.current = false;
     }
+
+    return userResponse.data;
   };
 
   const register = async (username: string, email: string, password1: string, password2: string) => {
@@ -89,11 +111,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem('access_token');
       setToken(null);
       setUser(null);
+      setLoading(false);
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, register, logout }}>
+    <AuthContext.Provider value={{ user, token, login, register, logout, loading }}>
       {children}
     </AuthContext.Provider>
   );
