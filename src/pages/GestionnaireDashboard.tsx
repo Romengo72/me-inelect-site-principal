@@ -1,14 +1,12 @@
 // src/pages/GestionnaireDashboard.tsx
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import {
   Users, DollarSign, LogOut, ArrowLeft, BarChart3, Receipt,
   MessageSquare, TrendingUp, Clock, Check, X, Briefcase,
-  Utensils, ShoppingBag, Settings,
 } from 'lucide-react';
-import { motion } from 'framer-motion';
 
 type Tab = 'financial' | 'clients' | 'orders' | 'messages';
 
