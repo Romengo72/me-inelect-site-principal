@@ -18,6 +18,7 @@ import { apiClient } from './api/client';
 const EmployeeChat = lazy(() => import('./pages/EmployeeChat'));
 const Genealogie = lazy(() => import('./pages/Genealogie'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const GestionnaireDashboard = lazy(() => import('./pages/GestionnaireDashboard'));
 const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
 const Restaurant = lazy(() => import('./pages/Restaurant'));
@@ -57,6 +58,7 @@ function AppContent() {
   const hideWidget =
     location.pathname === '/employes/chat' ||
     location.pathname === '/admin-dashboard' ||
+    location.pathname === '/gestionnaire-dashboard' ||
     location.pathname === '/login' ||
     location.pathname === '/register' ||
     location.pathname.startsWith('/verify-email');
@@ -92,6 +94,11 @@ function AppContent() {
             <Route path="/admin-dashboard" element={
               <ProtectedRoute requireStaff={true}>
                 <AdminDashboard />
+              </ProtectedRoute>
+            } />
+            <Route path="/gestionnaire-dashboard" element={
+              <ProtectedRoute requireStaff={true}>
+                <GestionnaireDashboard />
               </ProtectedRoute>
             } />
             <Route path="/employes/chat" element={

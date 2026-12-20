@@ -583,19 +583,19 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* ============ TAB 4 : EMPLOYÉS ============ */}
+                {/* ============ TAB 4 : EMPLOYÉS & PERMISSIONS ============ */}
         {activeTab === 'employees' && (
-          <div className="glass-card rounded-2xl p-6 border border-white/10">
-            <h2 className="text-xl font-bold text-white mb-4">Employés & Gestionnaires</h2>
-            <p className="text-gray-400 text-sm mb-4">
-              Pour gérer les employés (staff, groupes, permissions Django), utilisez Django Admin.
-              Le groupe <code className="text-brand-yellow">Gestionnaires</code> reçoit automatiquement toutes les permissions.
-            </p>
-            <a href="https://api-shop.me-inelect-online.cm/admin/auth/user/"
-               target="_blank" rel="noopener noreferrer"
-               className="inline-block bg-brand-yellow text-brand-dark px-6 py-2 rounded-lg font-bold">
-              Ouvrir Django Admin →
-            </a>
+          <div className="space-y-6">
+            <div className="glass-card rounded-2xl p-6 border border-white/10">
+              <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
+                <h2 className="text-xl font-bold text-white">Gestionnaires & Employés</h2>
+                <p className="text-xs text-gray-500">
+                  💼 Cochez les fonctions autorisées pour chaque gestionnaire
+                </p>
+              </div>
+
+              <EmployeePermissionsManager />
+            </div>
           </div>
         )}
 
@@ -649,6 +649,137 @@ export default function AdminDashboard() {
         )}
 
       </div>
+    </div>
+  );
+}
+
+function EmployeePermissionsManager() {
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState<any>(null);
+  const [localPerms, setLocalPerms] = useState<any>({});
+
+  const fetchEmployees = async () => {
+    setLoading(true);
+    try {
+      const res = await apiClient.get('/api/comptes/employees-permissions/');
+      setEmployees(res.data || []);
+    } catch { setEmployees([]); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { fetchEmployees(); }, []);
+
+  const openEdit = (emp: any) => {
+    setEditing(emp);
+    setLocalPerms(emp.permissions || {
+      can_view_finances: true,
+      can_manage_orders: true,
+      can_manage_clients: true,
+      can_manage_messages: true,
+      can_manage_news: false,
+      can_manage_ads: false,
+      can_manage_ticker: false,
+      can_manage_employees: false,
+      can_access_chat: true,
+      can_view_visitors: true,
+    });
+  };
+
+  const save = async () => {
+    try {
+      await apiClient.post('/api/comptes/update-employee-permissions/', {
+        user_id: editing.id,
+        permissions: localPerms,
+      });
+      setEditing(null);
+      fetchEmployees();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Erreur lors de la sauvegarde');
+    }
+  };
+
+  if (loading) return <p className="text-gray-400 text-sm">Chargement...</p>;
+
+  if (employees.length === 0) return (
+    <p className="text-gray-500 text-sm">
+      Aucun gestionnaire/employé. Attribuez le rôle "Gestionnaire" à un utilisateur dans l'onglet Clients.
+    </p>
+  );
+
+  const PERMISSIONS_LIST = [
+    { key: 'can_view_finances', label: '📊 Voir les finances', desc: 'Revenus, statistiques financières' },
+    { key: 'can_manage_orders', label: '🍽️ Gérer les commandes', desc: 'Commandes restaurant, statuts' },
+    { key: 'can_manage_clients', label: '👥 Gérer les clients', desc: 'Catégories, permissions clients' },
+    { key: 'can_manage_messages', label: '💬 Messages de contact', desc: 'Voir et marquer les messages' },
+    { key: 'can_manage_news', label: '📰 Gérer les actualités', desc: 'Actualités des pôles' },
+    { key: 'can_manage_ads', label: '📢 Gérer les publicités', desc: 'Zones publicitaires' },
+    { key: 'can_manage_ticker', label: '📣 Gérer la bande annonce', desc: 'Ticker du site' },
+    { key: 'can_manage_employees', label: '👔 Gérer les employés', desc: 'Ajouter/modifier des gestionnaires' },
+    { key: 'can_access_chat', label: '🔒 Accès chat interne', desc: 'Portail employés' },
+    { key: 'can_view_visitors', label: '👁️ Voir visiteurs', desc: 'Statistiques de visite' },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {employees.map((emp) => (
+        <div key={emp.id} className="bg-black/30 rounded-xl p-4">
+          <div className="flex justify-between items-center">
+            <div>
+              <div className="font-bold text-white">{emp.username}</div>
+              <div className="text-xs text-gray-500">{emp.email}</div>
+            </div>
+            <button onClick={() => openEdit(emp)}
+              className="text-brand-yellow hover:text-yellow-400 text-sm font-semibold">
+              Gérer les fonctions
+            </button>
+          </div>
+        </div>
+      ))}
+
+      {editing && (
+        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
+             onClick={() => setEditing(null)}>
+          <div className="glass-card rounded-2xl p-8 max-w-lg w-full border border-white/20 max-h-[90vh] overflow-y-auto"
+               onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-start mb-6">
+              <div>
+                <h3 className="text-xl font-bold text-white">Fonctions de {editing.username}</h3>
+                <p className="text-gray-400 text-sm">Cochez les fonctions autorisées</p>
+              </div>
+              <button onClick={() => setEditing(null)} className="text-gray-400 hover:text-white text-2xl">×</button>
+            </div>
+
+            <div className="space-y-2 mb-6">
+              {PERMISSIONS_LIST.map(p => (
+                <label key={p.key} className="flex items-center justify-between p-3 bg-white/5 rounded-lg cursor-pointer hover:bg-white/10">
+                  <div>
+                    <div className="text-sm font-semibold text-white">{p.label}</div>
+                    <div className="text-xs text-gray-500">{p.desc}</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={!!localPerms[p.key]}
+                    onChange={(e) => setLocalPerms({ ...localPerms, [p.key]: e.target.checked })}
+                    className="w-5 h-5 accent-brand-yellow"
+                  />
+                </label>
+              ))}
+            </div>
+
+            <div className="flex gap-2">
+              <button onClick={save}
+                className="flex-1 bg-brand-yellow hover:bg-yellow-400 text-brand-dark py-3 rounded-lg font-bold">
+                Enregistrer
+              </button>
+              <button onClick={() => setEditing(null)}
+                className="flex-1 bg-white/10 hover:bg-white/20 text-white py-3 rounded-lg font-bold">
+                Annuler
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
