@@ -14,15 +14,10 @@ export default function Genealogie() {
 
   const handlePayment = async () => {
     setError(null);
-
-    // ⭐ Étape 1 : Si l'utilisateur n'est pas connecté, on le redirige vers /login
-    // en gardant la destination pour y revenir après connexion
     if (!user) {
       navigate('/login', { state: { from: '/genealogie' } });
       return;
     }
-
-    // ⭐ Étape 2 : Utilisateur connecté → on lance le paiement CinetPay
     setLoading(true);
     try {
       const response = await apiClient.post('/api/payments/init-genealogy/');
@@ -39,7 +34,6 @@ export default function Genealogie() {
 
   return (
     <div className="min-h-screen bg-brand-dark pt-32 pb-20 px-4 relative overflow-hidden">
-      {/* Effets de fond */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-blue-600 rounded-full mix-blend-screen filter blur-[150px] opacity-20 pointer-events-none"></div>
 
       <div className="max-w-3xl mx-auto relative z-10 text-center">
@@ -85,7 +79,6 @@ export default function Genealogie() {
               </div>
             )}
 
-            {/* ⭐ Bouton adaptatif selon l'état de connexion */}
             {user ? (
               <button
                 onClick={handlePayment}
@@ -112,10 +105,7 @@ export default function Genealogie() {
             {!user && (
               <p className="text-center text-xs text-gray-400 mt-3">
                 Pas encore de compte ?{' '}
-                <a
-                  href="/register"
-                  className="text-brand-yellow hover:underline font-semibold"
-                >
+                <a href="/register" className="text-brand-yellow hover:underline font-semibold">
                   Créez-en un gratuitement
                 </a>
               </p>

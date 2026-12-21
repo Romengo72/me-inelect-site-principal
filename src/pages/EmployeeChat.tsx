@@ -13,8 +13,9 @@ interface MessageData {
   time: string;
 }
 
-// ⭐ En dev ET en prod, on pointe vers le serveur Render (toujours en ligne 24/7)
-const SOCKET_URL = 'https://me-inelect-chat-service.onrender.com';
+const SOCKET_URL = import.meta.env.PROD
+  ? 'https://me-inelect-chat-service.onrender.com'
+  : 'http://localhost:4000';
 
 const ROOMS = [
   { id: 'general', label: '💬 Général', desc: 'Discussion générale entre employés' },
@@ -30,7 +31,7 @@ export default function EmployeeChat() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [socket, setSocket] = useState<Socket | null>(null);
-  const [room, setRoom] = useState<string | null>(null); // ⭐ null = pas encore choisi
+  const [room, setRoom] = useState<string | null>(null);
   const [currentMessage, setCurrentMessage] = useState('');
   const [messageList, setMessageList] = useState<MessageData[]>([]);
   const [connected, setConnected] = useState(false);
@@ -39,7 +40,7 @@ export default function EmployeeChat() {
 
   const username = user?.username || 'Anonyme';
 
-  // ⭐ Connexion Socket dès l'arrivée sur la page (sans attendre le choix de salle)
+  // ⭐ Connexion Socket en arrière-plan (ne bloque PAS l'affichage)
   useEffect(() => {
     setConnecting(true);
     const newSocket = io(SOCKET_URL, {
@@ -82,7 +83,6 @@ export default function EmployeeChat() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messageList]);
 
-  // ⭐ Choix de la salle
   const joinRoom = (selectedRoom: string) => {
     setRoom(selectedRoom);
     setMessageList([]);
@@ -91,7 +91,6 @@ export default function EmployeeChat() {
     }
   };
 
-  // ⭐ Quitter la salle pour revenir au choix
   const leaveRoom = () => {
     if (socket && socket.connected && room) {
       socket.emit('leave_room', { room });
@@ -125,13 +124,12 @@ export default function EmployeeChat() {
     navigate('/');
   };
 
-  // ⭐ ÉCRAN 1 : Sélection de la salle (avant d'entrer dans le chat)
+  // ⭐ ÉCRAN 1 : Sélection de la salle
   if (!room) {
     return (
       <div className="min-h-screen bg-brand-dark pt-24 pb-8 px-4">
         <div className="max-w-4xl mx-auto">
-          
-          {/* Header */}
+
           <div className="flex justify-between items-center mb-6">
             <div className="flex items-center gap-3">
               <Link to="/" className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 hover:text-brand-yellow transition">
@@ -145,7 +143,6 @@ export default function EmployeeChat() {
             </button>
           </div>
 
-          {/* Bandeau de connexion */}
           {connecting && (
             <div className="bg-blue-500/20 border border-blue-500/30 rounded-xl px-6 py-3 mb-6 flex items-center gap-2 text-blue-300 text-sm">
               <Loader size={16} className="animate-spin" /> Connexion au serveur de chat...
@@ -162,14 +159,12 @@ export default function EmployeeChat() {
             </div>
           )}
 
-          {/* Titre */}
           <div className="text-center mb-8">
             <p className="text-gray-400 mb-2">Bienvenue, <span className="text-brand-yellow font-semibold">{username}</span></p>
             <h2 className="text-3xl font-black text-white mb-2">Choisissez une salle</h2>
             <p className="text-gray-500 text-sm">Sélectionnez le canal sur lequel vous souhaitez discuter</p>
           </div>
 
-          {/* Grille de salles */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {ROOMS.map((r) => (
               <button
@@ -199,8 +194,7 @@ export default function EmployeeChat() {
   return (
     <div className="min-h-screen bg-brand-dark pt-24 pb-8 px-4 flex justify-center">
       <div className="glass-card w-full max-w-4xl rounded-2xl flex flex-col h-[75vh] overflow-hidden border border-white/10">
-        
-        {/* Bandeau d'état */}
+
         {connecting && (
           <div className="bg-blue-500/20 border-b border-blue-500/30 px-6 py-2 flex items-center gap-2 text-blue-300 text-sm">
             <Loader size={16} className="animate-spin" /> Connexion au serveur de chat...
@@ -217,7 +211,6 @@ export default function EmployeeChat() {
           </div>
         )}
 
-        {/* Header du chat */}
         <div className="bg-black/40 px-6 py-4 border-b border-white/10 flex justify-between items-center flex-wrap gap-3">
           <div className="flex items-center gap-3">
             <button onClick={leaveRoom} title="Changer de salle"
@@ -233,16 +226,13 @@ export default function EmployeeChat() {
             <div className="flex items-center gap-2 text-gray-400 text-sm">
               <Users size={16} /> {username}
             </div>
-            {/* ⭐ Bouton de déconnexion */}
             <button onClick={handleLogout}
-              title="Se déconnecter"
               className="flex items-center gap-2 text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 px-3 py-1.5 rounded-lg transition-colors text-sm">
               <LogOut size={16} /> Déconnexion
             </button>
           </div>
         </div>
 
-        {/* Messages */}
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {messageList.length === 0 && (
             <div className="text-center text-gray-500 mt-10">
@@ -264,7 +254,6 @@ export default function EmployeeChat() {
           <div ref={bottomRef} />
         </div>
 
-        {/* Saisie */}
         <div className="p-4 bg-black/40 border-t border-white/10 flex gap-3">
           <input type="text" value={currentMessage} placeholder="Écrivez votre message..."
             onChange={(e) => setCurrentMessage(e.target.value)}
