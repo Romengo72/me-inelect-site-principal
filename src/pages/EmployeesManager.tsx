@@ -25,7 +25,7 @@ export default function EmployeesManager() {
       ]);
       setEmployees(empRes.data || []);
       setPositions(posRes.data || []);
-    } catch { 
+    } catch {
       setEmployees([]);
       setPositions([]);
     } finally { setLoading(false); }
@@ -201,7 +201,7 @@ export default function EmployeesManager() {
                   className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm" />
               </div>
 
-              {/* ⭐ SÉLECTEUR DE POSTE ⭐ */}
+              {/* ⭐ SÉLECTEUR DE POSTE (12 options) ⭐ */}
               <div>
                 <label className="block text-sm text-gray-300 mb-1 flex items-center gap-2">
                   <Briefcase size={14} /> Poste dans la structure *
@@ -218,14 +218,17 @@ export default function EmployeesManager() {
                 </select>
                 {positions.length === 0 && (
                   <p className="text-xs text-orange-400 mt-1">
-                    ⚠️ Aucun poste disponible. Vérifiez que les postes ont été créés (Shell Render → seed_positions.py).
+                    ⚠️ Aucun poste disponible. Exécutez le seed sur Render (Shell → seed_positions.py).
                   </p>
                 )}
               </div>
 
+              {/* Aperçu des permissions du poste */}
               {form.position_id && (
                 <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3">
-                  <p className="text-xs text-blue-300 font-semibold mb-2">Permissions par défaut de ce poste :</p>
+                  <p className="text-xs text-blue-300 font-semibold mb-2">
+                    Permissions par défaut de ce poste :
+                  </p>
                   <div className="flex flex-wrap gap-1.5">
                     {(() => {
                       const pos = positions.find(p => p.id.toString() === form.position_id);
@@ -241,14 +244,18 @@ export default function EmployeesManager() {
                 </div>
               )}
 
+              {/* ⭐ Type de compte (2 options : gestionnaire ou admin) ⭐ */}
               <div>
                 <label className="block text-sm text-gray-300 mb-1">Type de compte *</label>
                 <select value={form.role}
                   onChange={e => setForm({ ...form, role: e.target.value })}
                   className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm">
-                  <option value="gestionnaire">💼 Employé (accès dashboard)</option>
+                  <option value="gestionnaire">💼 Employé (accès dashboard selon poste)</option>
                   <option value="admin">👑 Administrateur (superuser — accès total)</option>
                 </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  ℹ️ Le <strong>poste</strong> définit les permissions. Le <strong>type de compte</strong> définit le niveau d'accès global.
+                </p>
               </div>
 
               <div>
