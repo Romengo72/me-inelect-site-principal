@@ -1,25 +1,34 @@
 // src/pages/EmployeesManager.tsx
 import { useState, useEffect } from 'react';
 import { apiClient } from '../api/client';
-import { Plus } from 'lucide-react';
+import { Plus, Briefcase } from 'lucide-react';
 
 export default function EmployeesManager() {
   const [employees, setEmployees] = useState<any[]>([]);
+  const [positions, setPositions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [localPerms, setLocalPerms] = useState<any>({});
+
   const [form, setForm] = useState({
-    username: '', email: '', full_name: '', phone: '', role: 'gestionnaire', password: '',
+    username: '', email: '', full_name: '', phone: '',
+    role: 'gestionnaire', position_id: '', password: '',
   });
 
   const fetchEmployees = async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get('/api/comptes/employees/');
-      setEmployees(res.data || []);
-    } catch { setEmployees([]); }
-    finally { setLoading(false); }
+      const [empRes, posRes] = await Promise.all([
+        apiClient.get('/api/comptes/employees/'),
+        apiClient.get('/api/comptes/positions/'),
+      ]);
+      setEmployees(empRes.data || []);
+      setPositions(posRes.data || []);
+    } catch { 
+      setEmployees([]);
+      setPositions([]);
+    } finally { setLoading(false); }
   };
 
   useEffect(() => { fetchEmployees(); }, []);
@@ -27,10 +36,11 @@ export default function EmployeesManager() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await apiClient.post('/api/comptes/employees/create/', form);
+      const payload = { ...form, position_id: form.position_id || null };
+      const res = await apiClient.post('/api/comptes/employees/create/', payload);
       alert(`✅ Employé créé !\n\nUsername : ${res.data.username}\nMot de passe temporaire : ${res.data.password_temp}`);
       setShowCreate(false);
-      setForm({ username: '', email: '', full_name: '', phone: '', role: 'gestionnaire', password: '' });
+      setForm({ username: '', email: '', full_name: '', phone: '', role: 'gestionnaire', position_id: '', password: '' });
       fetchEmployees();
     } catch (err: any) {
       alert(err.response?.data?.error || 'Erreur lors de la création');
@@ -50,19 +60,18 @@ export default function EmployeesManager() {
   const openEditPerms = (emp: any) => {
     setEditing(emp);
     setLocalPerms(emp.permissions || {
-      can_view_finances: true, can_manage_orders: true,
-      can_manage_clients: true, can_manage_messages: true,
+      can_view_finances: false, can_manage_orders: false,
+      can_manage_clients: false, can_manage_messages: false,
       can_manage_news: false, can_manage_ads: false,
       can_manage_ticker: false, can_manage_employees: false,
-      can_access_chat: true, can_view_visitors: true,
+      can_access_chat: true, can_view_visitors: false,
     });
   };
 
   const savePerms = async () => {
     try {
       await apiClient.post('/api/comptes/update-employee-permissions/', {
-        user_id: editing.id,
-        permissions: localPerms,
+        user_id: editing.id, permissions: localPerms,
       });
       setEditing(null);
       fetchEmployees();
@@ -91,7 +100,7 @@ export default function EmployeesManager() {
       <div className="flex justify-between items-center flex-wrap gap-2">
         <div>
           <h2 className="text-xl font-bold text-white">Employés de la structure ({employees.length})</h2>
-          <p className="text-xs text-gray-500 mt-1">💼 Uniquement les comptes créés par l'administrateur (≠ clients)</p>
+          <p className="text-xs text-gray-500 mt-1">💼 Comptes créés par l'administrateur avec un poste et des permissions</p>
         </div>
         <button onClick={() => setShowCreate(true)}
           className="bg-brand-yellow hover:bg-yellow-400 text-brand-dark px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2">
@@ -108,8 +117,8 @@ export default function EmployeesManager() {
           {employees.map((emp) => (
             <div key={emp.id} className="bg-black/30 rounded-xl p-4">
               <div className="flex justify-between items-start gap-4 flex-wrap">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap mb-1">
                     <span className="font-bold text-white">{emp.full_name}</span>
                     <span className="text-xs text-gray-500">@{emp.username}</span>
                     {emp.is_superuser ? (
@@ -121,7 +130,13 @@ export default function EmployeesManager() {
                       <span className="text-xs bg-red-500/20 text-red-400 px-2 py-0.5 rounded-full">Désactivé</span>
                     )}
                   </div>
-                  <div className="text-xs text-gray-500 mt-1">
+                  {emp.position && (
+                    <div className="flex items-center gap-1.5 text-xs text-brand-yellow mb-1">
+                      <Briefcase size={12} /> {emp.position.name}
+                      {emp.position.service && <span className="text-gray-500">— {emp.position.service}</span>}
+                    </div>
+                  )}
+                  <div className="text-xs text-gray-500">
                     {emp.email} {emp.phone && `• ${emp.phone}`}
                   </div>
                 </div>
@@ -153,7 +168,7 @@ export default function EmployeesManager() {
             <div className="flex justify-between items-start mb-6">
               <div>
                 <h3 className="text-xl font-bold text-white">Créer un employé</h3>
-                <p className="text-gray-400 text-sm">Compte + profil + permissions</p>
+                <p className="text-gray-400 text-sm">Compte + poste + permissions</p>
               </div>
               <button onClick={() => setShowCreate(false)} className="text-gray-400 hover:text-white text-2xl">×</button>
             </div>
@@ -185,15 +200,57 @@ export default function EmployeesManager() {
                   onChange={e => setForm({ ...form, phone: e.target.value })}
                   className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm" />
               </div>
+
+              {/* ⭐ SÉLECTEUR DE POSTE ⭐ */}
               <div>
-                <label className="block text-sm text-gray-300 mb-1">Rôle *</label>
+                <label className="block text-sm text-gray-300 mb-1 flex items-center gap-2">
+                  <Briefcase size={14} /> Poste dans la structure *
+                </label>
+                <select value={form.position_id}
+                  onChange={e => setForm({ ...form, position_id: e.target.value })}
+                  className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm">
+                  <option value="">— Sélectionner un poste —</option>
+                  {positions.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}{p.service ? ` (${p.service})` : ''}
+                    </option>
+                  ))}
+                </select>
+                {positions.length === 0 && (
+                  <p className="text-xs text-orange-400 mt-1">
+                    ⚠️ Aucun poste disponible. Vérifiez que les postes ont été créés (Shell Render → seed_positions.py).
+                  </p>
+                )}
+              </div>
+
+              {form.position_id && (
+                <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3">
+                  <p className="text-xs text-blue-300 font-semibold mb-2">Permissions par défaut de ce poste :</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(() => {
+                      const pos = positions.find(p => p.id.toString() === form.position_id);
+                      if (!pos) return null;
+                      const enabled = PERMISSIONS_LIST.filter(pl => pos.permissions[pl.key]);
+                      return enabled.map(pl => (
+                        <span key={pl.key} className="text-xs bg-blue-500/20 text-blue-200 px-2 py-0.5 rounded">
+                          {pl.label}
+                        </span>
+                      ));
+                    })()}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm text-gray-300 mb-1">Type de compte *</label>
                 <select value={form.role}
                   onChange={e => setForm({ ...form, role: e.target.value })}
                   className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm">
-                  <option value="gestionnaire">💼 Gestionnaire</option>
-                  <option value="admin">👑 Administrateur (superuser)</option>
+                  <option value="gestionnaire">💼 Employé (accès dashboard)</option>
+                  <option value="admin">👑 Administrateur (superuser — accès total)</option>
                 </select>
               </div>
+
               <div>
                 <label className="block text-sm text-gray-300 mb-1">Mot de passe temporaire</label>
                 <input type="text" value={form.password}
@@ -201,6 +258,7 @@ export default function EmployeesManager() {
                   placeholder="Laisser vide pour génération automatique"
                   className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm" />
               </div>
+
               <button type="submit"
                 className="w-full bg-brand-yellow hover:bg-yellow-400 text-brand-dark py-3 rounded-lg font-bold">
                 Créer l'employé
