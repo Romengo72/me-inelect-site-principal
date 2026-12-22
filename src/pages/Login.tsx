@@ -15,8 +15,6 @@ export default function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-
-    // Nettoyer l'ancien token
     localStorage.removeItem('access_token');
 
     try {
@@ -29,6 +27,8 @@ export default function Login() {
         navigate('/admin-dashboard');
       } else if (userData.is_staff) {
         navigate('/gestionnaire-dashboard');
+      } else if (userData.is_employee || userData.role === 'agent') {
+        navigate('/employes/chat');
       } else {
         navigate('/genealogie');
       }
@@ -49,7 +49,7 @@ export default function Login() {
     <div className="min-h-screen bg-brand-dark pt-32 pb-20 flex items-center justify-center px-4">
       <div className="glass-card p-8 rounded-2xl w-full max-w-md border border-white/10">
         <h2 className="text-2xl font-bold text-white text-center mb-2">Connexion</h2>
-        <p className="text-center text-gray-400 text-sm mb-6">Espace client, gestionnaire ou admin</p>
+        <p className="text-center text-gray-400 text-sm mb-6">Espace client, agent, gestionnaire ou admin</p>
 
         {error && (
           <div className="bg-red-500/20 text-red-300 p-3 rounded-lg mb-4 text-sm text-center border border-red-500/30">

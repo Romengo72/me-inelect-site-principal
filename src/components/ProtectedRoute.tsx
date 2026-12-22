@@ -5,23 +5,30 @@ import { useAuth } from '../context/AuthContext';
 interface Props {
   children: React.ReactNode;
   requireStaff?: boolean;
+  requireEmployee?: boolean;
 }
 
-export default function ProtectedRoute({ children, requireStaff = false }: Props) {
+export default function ProtectedRoute({
+  children,
+  requireStaff = false,
+  requireEmployee = false,
+}: Props) {
   const { user, loading } = useAuth();
   const location = useLocation();
 
-  // ⭐ Attendre la fin du chargement de l'authentification
   if (loading) {
     return <div className="text-center text-white py-20">Chargement...</div>;
   }
 
-  // ⭐ Non connecté → page de login
   if (!user) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
-  // ⭐ Staff requis mais utilisateur non staff → accueil
+  // Employé (agent OU gestionnaire) requis
+  if (requireEmployee && !(user.is_staff || user.is_employee || user.role === 'agent')) {
+    return <Navigate to="/" replace />;
+  }
+
   if (requireStaff && !user.is_staff) {
     return <Navigate to="/" replace />;
   }

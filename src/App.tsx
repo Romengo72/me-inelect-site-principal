@@ -102,7 +102,7 @@ function AppContent() {
               </ProtectedRoute>
             } />
             <Route path="/employes/chat" element={
-              <ProtectedRoute requireStaff={true}>
+              <ProtectedRoute requireEmployee={true}>
                 <EmployeeChat />
               </ProtectedRoute>
             } />

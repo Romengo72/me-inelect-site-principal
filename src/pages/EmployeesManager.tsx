@@ -13,7 +13,7 @@ export default function EmployeesManager() {
 
   const [form, setForm] = useState({
     username: '', email: '', full_name: '', phone: '',
-    role: 'gestionnaire', position_id: '', password: '',
+    role: 'agent', position_id: '', password: '',
   });
 
   const fetchEmployees = async () => {
@@ -40,7 +40,7 @@ export default function EmployeesManager() {
       const res = await apiClient.post('/api/comptes/employees/create/', payload);
       alert(`✅ Employé créé !\n\nUsername : ${res.data.username}\nMot de passe temporaire : ${res.data.password_temp}`);
       setShowCreate(false);
-      setForm({ username: '', email: '', full_name: '', phone: '', role: 'gestionnaire', position_id: '', password: '' });
+      setForm({ username: '', email: '', full_name: '', phone: '', role: 'agent', position_id: '', password: '' });
       fetchEmployees();
     } catch (err: any) {
       alert(err.response?.data?.error || 'Erreur lors de la création');
@@ -100,7 +100,7 @@ export default function EmployeesManager() {
       <div className="flex justify-between items-center flex-wrap gap-2">
         <div>
           <h2 className="text-xl font-bold text-white">Employés de la structure ({employees.length})</h2>
-          <p className="text-xs text-gray-500 mt-1">💼 Comptes créés par l'administrateur avec un poste et des permissions</p>
+          <p className="text-xs text-gray-500 mt-1">💼 Agents, gestionnaires et administrateurs</p>
         </div>
         <button onClick={() => setShowCreate(true)}
           className="bg-brand-yellow hover:bg-yellow-400 text-brand-dark px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2">
@@ -123,8 +123,10 @@ export default function EmployeesManager() {
                     <span className="text-xs text-gray-500">@{emp.username}</span>
                     {emp.is_superuser ? (
                       <span className="text-xs bg-brand-red px-2 py-0.5 rounded-full">👑 Admin</span>
-                    ) : (
+                    ) : emp.role === 'gestionnaire' ? (
                       <span className="text-xs bg-blue-600 px-2 py-0.5 rounded-full">💼 Gestionnaire</span>
+                    ) : (
+                      <span className="text-xs bg-gray-600 px-2 py-0.5 rounded-full">👤 Agent</span>
                     )}
                     {!emp.is_active && (
                       <span className="text-xs bg-red-500/20 text-red-400 px-2 py-0.5 rounded-full">Désactivé</span>
@@ -201,7 +203,7 @@ export default function EmployeesManager() {
                   className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm" />
               </div>
 
-              {/* ⭐ SÉLECTEUR DE POSTE (12 options) ⭐ */}
+              {/* ⭐ Poste */}
               <div>
                 <label className="block text-sm text-gray-300 mb-1 flex items-center gap-2">
                   <Briefcase size={14} /> Poste dans la structure *
@@ -218,12 +220,11 @@ export default function EmployeesManager() {
                 </select>
                 {positions.length === 0 && (
                   <p className="text-xs text-orange-400 mt-1">
-                    ⚠️ Aucun poste disponible. Exécutez le seed sur Render (Shell → seed_positions.py).
+                    ⚠️ Aucun poste. Exécutez le seed sur Render.
                   </p>
                 )}
               </div>
 
-              {/* Aperçu des permissions du poste */}
               {form.position_id && (
                 <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3">
                   <p className="text-xs text-blue-300 font-semibold mb-2">
@@ -244,17 +245,18 @@ export default function EmployeesManager() {
                 </div>
               )}
 
-              {/* ⭐ Type de compte (2 options : gestionnaire ou admin) ⭐ */}
+              {/* ⭐ Type de compte — 3 options */}
               <div>
                 <label className="block text-sm text-gray-300 mb-1">Type de compte *</label>
                 <select value={form.role}
                   onChange={e => setForm({ ...form, role: e.target.value })}
                   className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm">
+                  <option value="agent">👤 Agent (sans responsabilité — chat uniquement)</option>
                   <option value="gestionnaire">💼 Employé (accès dashboard selon poste)</option>
                   <option value="admin">👑 Administrateur (superuser — accès total)</option>
                 </select>
                 <p className="text-xs text-gray-500 mt-1">
-                  ℹ️ Le <strong>poste</strong> définit les permissions. Le <strong>type de compte</strong> définit le niveau d'accès global.
+                  ℹ️ <strong>Agent</strong> = chat uniquement. <strong>Gestionnaire</strong> = dashboard selon poste. <strong>Admin</strong> = tout.
                 </p>
               </div>
 
