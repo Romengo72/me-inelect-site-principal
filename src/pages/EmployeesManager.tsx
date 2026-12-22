@@ -19,16 +19,27 @@ export default function EmployeesManager() {
   const fetchEmployees = async () => {
     setLoading(true);
     try {
-      const [empRes, posRes] = await Promise.all([
+      const [empResult, posResult] = await Promise.allSettled([
         apiClient.get('/api/comptes/employees/'),
         apiClient.get('/api/comptes/positions/'),
       ]);
-      setEmployees(empRes.data || []);
-      setPositions(posRes.data || []);
-    } catch {
-      setEmployees([]);
-      setPositions([]);
-    } finally { setLoading(false); }
+
+      if (empResult.status === 'fulfilled') {
+        setEmployees(empResult.value.data || []);
+      } else {
+        console.error('❌ Erreur /employees/ :', empResult.reason);
+        setEmployees([]);
+      }
+
+      if (posResult.status === 'fulfilled') {
+        setPositions(posResult.value.data || []);
+      } else {
+        console.error('❌ Erreur /positions/ :', posResult.reason);
+        setPositions([]);
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => { fetchEmployees(); }, []);
