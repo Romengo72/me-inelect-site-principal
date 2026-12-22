@@ -562,6 +562,22 @@ export default function EmployeeChat() {
     );
   }
 
+  // ⭐ Si appel vidéo actif → afficher la modale
+  if (callTarget) {
+    return (
+      <VideoCallModal
+        socket={socket}
+        targetUsername={callTarget}
+        myUsername={username}
+        incomingOffer={incomingCall?.offer}
+        onClose={() => {
+          setCallTarget(null);
+          setIncomingCall(null);
+        }}
+      />
+    );
+  }
+
   return null;
 
   // ⭐ Composant Input réutilisable
