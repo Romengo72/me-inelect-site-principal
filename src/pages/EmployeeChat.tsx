@@ -3,9 +3,9 @@ import { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 import {
-  Send, Users, ArrowLeft, WifiOff, Wifi, Loader, LogOut,
-  DoorOpen, Paperclip, X, FileText, Image as ImageIcon, Video,
-  Download, MessageSquare, User as UserIcon, Search, Circle,
+  Send, Users, ArrowLeft, Wifi, Loader, LogOut,
+  Paperclip, X, FileText, Image as ImageIcon, Video,
+  Download, MessageSquare, User as UserIcon, Search,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -129,7 +129,7 @@ export default function EmployeeChat() {
       });
     });
 
-    newSocket.on('dm_sent', (data: MessageData) => {
+    newSocket.on('dm_sent', () => {
       // Confirmé par le serveur
     });
 
