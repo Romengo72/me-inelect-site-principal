@@ -1,6 +1,6 @@
 // src/components/ClientDetailsModal.tsx
 import { useEffect, useState } from 'react';
-import { X, User, Mail, Phone, MapPin, Calendar, ShoppingBag, Receipt, TrendingUp, Crown, Star, Zap, Users, Check, XCircle } from 'lucide-react';
+import { X, User, Phone, MapPin, Calendar, ShoppingBag, Receipt, TrendingUp, Crown, Star, Zap, Users } from 'lucide-react';
 import { apiClient } from '../api/client';
 
 interface Props {

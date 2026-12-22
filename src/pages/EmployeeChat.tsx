@@ -166,7 +166,7 @@ export default function EmployeeChat() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [roomMessages, dmMessages, dmTarget]);
 
-  // ⭐ Rejoindre une salle et charger l'historique
+  // ⭐ Rejoindre une salle et charger l'historique depuis le serveur Node
   const joinRoom = async (selectedRoom: string) => {
     setRoom(selectedRoom);
     setMode('chat');
@@ -174,10 +174,14 @@ export default function EmployeeChat() {
     if (socket && socket.connected) {
       socket.emit('join_room', { username, room: selectedRoom });
     }
-    // Charger l'historique depuis la base
+    // ⭐ FIX : fetch direct vers le serveur Node (pas Django)
     try {
-      const res = await apiClient.get(`/chat/history/room/${selectedRoom}?username=${username}`);
-      setRoomMessages(res.data || []);
+      const res = await fetch(
+        `${SOCKET_URL}/history/room/${selectedRoom}?username=${encodeURIComponent(username)}`
+      );
+      if (res.ok) {
+        setRoomMessages(await res.json());
+      }
     } catch (err) {
       console.warn('Historique non chargé:', err);
     }
@@ -192,14 +196,19 @@ export default function EmployeeChat() {
     setMode('rooms');
   };
 
-  // ⭐ Ouvrir un DM et charger l'historique
+  // ⭐ Ouvrir un DM et charger l'historique depuis le serveur Node
   const openDM = async (targetUsername: string) => {
     setDmTarget(targetUsername);
     setMode('dm-chat');
     setUnreadDMs((prev) => ({ ...prev, [targetUsername]: 0 }));
     try {
-      const res = await apiClient.get(`/chat/history/dm/${targetUsername}?username=${username}`);
-      setDmMessages((prev) => ({ ...prev, [targetUsername]: res.data || [] }));
+      const res = await fetch(
+        `${SOCKET_URL}/history/dm/${targetUsername}?username=${encodeURIComponent(username)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setDmMessages((prev) => ({ ...prev, [targetUsername]: data }));
+      }
     } catch (err) {
       console.warn('Historique DM non chargé:', err);
     }
@@ -361,7 +370,71 @@ export default function EmployeeChat() {
     </div>
   );
 
-    // ⭐ Si appel vidéo actif → afficher la modale (EN PREMIER)
+  // ⭐ Composant Input réutilisable (déclaré AVANT les early returns)
+  function MessageInput() {
+    return (
+      <>
+        {pendingFile && (
+          <div className="px-4 py-2 bg-black/40 border-t border-white/10">
+            <div className="bg-white/5 rounded-lg p-3 flex items-center gap-3">
+              {previewUrl && pendingFile.type.startsWith('image/') && (
+                <img src={previewUrl} alt="preview" className="w-16 h-16 rounded object-cover" />
+              )}
+              {previewUrl && pendingFile.type.startsWith('video/') && (
+                <video src={previewUrl} className="w-16 h-16 rounded object-cover" />
+              )}
+              {!previewUrl && <FileText size={32} className="text-brand-yellow" />}
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold text-white truncate">{pendingFile.name}</div>
+                <div className="text-xs text-gray-400">{formatFileSize(pendingFile.size)}</div>
+              </div>
+              <button onClick={removePendingFile} className="text-red-400 p-1">
+                <X size={18} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="p-4 bg-black/40 border-t border-white/10 flex gap-2">
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileSelect}
+            className="hidden"
+          />
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={!connected || uploading}
+            className="bg-white/10 hover:bg-white/20 text-white p-3 rounded-xl transition disabled:opacity-50"
+          >
+            <Paperclip size={20} />
+          </button>
+          <input
+            type="text"
+            value={currentMessage}
+            placeholder="Écrivez votre message..."
+            onChange={(e) => setCurrentMessage(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+              }
+            }}
+            className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-brand-yellow"
+          />
+          <button
+            onClick={sendMessage}
+            disabled={!connected || uploading || (!currentMessage.trim() && !pendingFile)}
+            className="bg-brand-yellow hover:bg-yellow-400 text-brand-dark px-6 rounded-xl font-bold transition-all flex items-center justify-center disabled:opacity-50"
+          >
+            {uploading ? <Loader size={20} className="animate-spin" /> : <Send size={20} />}
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  // ⭐ Si appel vidéo 1-1 actif → afficher la modale (EN PREMIER)
   if (callTarget) {
     return (
       <VideoCallModal
@@ -385,22 +458,6 @@ export default function EmployeeChat() {
         room={groupCallRoom}
         myUsername={username}
         onClose={() => setGroupCallRoom(null)}
-      />
-    );
-  }
-
-  // ⭐ Appel vidéo 1-1 actif (FIX)
-  if (callTarget) {
-    return (
-      <VideoCallModal
-        socket={socket}
-        targetUsername={callTarget}
-        myUsername={username}
-        incomingOffer={incomingCall?.offer}
-        onClose={() => {
-          setCallTarget(null);
-          setIncomingCall(null);
-        }}
       />
     );
   }
@@ -534,12 +591,23 @@ export default function EmployeeChat() {
     );
   }
 
-  // ⭐ ÉCRAN 3 : Chat dans une salle
+  // ⭐ ÉCRAN 3 : Chat dans une salle (avec header corrigé)
   if (mode === 'chat' && room) {
+    const roomInfo = rooms.find(r => r.id === room);
     return (
       <div className="min-h-screen bg-brand-dark pt-24 pb-8 px-4 flex justify-center">
         <div className="glass-card w-full max-w-4xl rounded-2xl flex flex-col h-[75vh] overflow-hidden border border-white/10">
-          <div className="flex items-center gap-3">
+          {/* ⭐ En-tête de salle corrigé : bouton quitter + nom de salle + appel groupe */}
+          <div className="bg-blue-500/10 px-6 py-4 border-b border-white/10 flex justify-between items-center">
+            <div className="flex items-center gap-3">
+              <button onClick={leaveRoom} className="p-2 rounded-lg bg-white/5 hover:bg-white/10 transition" title="Quitter la salle">
+                <ArrowLeft size={18} className="text-gray-400" />
+              </button>
+              <div className={`w-3 h-3 rounded-full ${connected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></div>
+              <h2 className="text-lg font-bold text-white">
+                {roomInfo?.label || `#${room}`}
+              </h2>
+            </div>
             <button
               onClick={() => setGroupCallRoom(room)}
               title="Lancer/Rejoindre un appel de groupe"
@@ -547,9 +615,8 @@ export default function EmployeeChat() {
             >
               <Phone size={18} />
             </button>
-            <Users size={16} className="text-gray-400" />
-            <span className="text-gray-400 text-sm">{username}</span>
           </div>
+
           <div className="flex-1 overflow-y-auto p-6 space-y-4">
             {roomMessages.length === 0 && (
               <div className="text-center text-gray-500 mt-10">Aucun message. Commencez la conversation !</div>
@@ -603,74 +670,5 @@ export default function EmployeeChat() {
     );
   }
 
-  if (callTarget) { ... }              // ⭐ EN PREMIER
-  if (mode === 'rooms') { ... }
-  if (mode === 'dm-list') { ... }
-  if (mode === 'chat' && room) { ... }
-  if (mode === 'dm-chat' && dmTarget) { ... }
   return null;
-
-  // ⭐ Composant Input réutilisable
-  function MessageInput() {
-    return (
-      <>
-        {pendingFile && (
-          <div className="px-4 py-2 bg-black/40 border-t border-white/10">
-            <div className="bg-white/5 rounded-lg p-3 flex items-center gap-3">
-              {previewUrl && pendingFile.type.startsWith('image/') && (
-                <img src={previewUrl} alt="preview" className="w-16 h-16 rounded object-cover" />
-              )}
-              {previewUrl && pendingFile.type.startsWith('video/') && (
-                <video src={previewUrl} className="w-16 h-16 rounded object-cover" />
-              )}
-              {!previewUrl && <FileText size={32} className="text-brand-yellow" />}
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold text-white truncate">{pendingFile.name}</div>
-                <div className="text-xs text-gray-400">{formatFileSize(pendingFile.size)}</div>
-              </div>
-              <button onClick={removePendingFile} className="text-red-400 p-1">
-                <X size={18} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="p-4 bg-black/40 border-t border-white/10 flex gap-2">
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileSelect}
-            className="hidden"
-          />
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={!connected || uploading}
-            className="bg-white/10 hover:bg-white/20 text-white p-3 rounded-xl transition disabled:opacity-50"
-          >
-            <Paperclip size={20} />
-          </button>
-          <input
-            type="text"
-            value={currentMessage}
-            placeholder="Écrivez votre message..."
-            onChange={(e) => setCurrentMessage(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage();
-              }
-            }}
-            className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-brand-yellow"
-          />
-          <button
-            onClick={sendMessage}
-            disabled={!connected || uploading || (!currentMessage.trim() && !pendingFile)}
-            className="bg-brand-yellow hover:bg-yellow-400 text-brand-dark px-6 rounded-xl font-bold transition-all flex items-center justify-center disabled:opacity-50"
-          >
-            {uploading ? <Loader size={20} className="animate-spin" /> : <Send size={20} />}
-          </button>
-        </div>
-      </>
-    );
-  }
 }
