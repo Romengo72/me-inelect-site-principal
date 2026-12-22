@@ -648,10 +648,7 @@ export default function AdminDashboard() {
 
         {/* ============ TAB 6 : MESSAGES ============ */}
         {activeTab === 'messages' && (
-          <div className="glass-card rounded-2xl p-6 border border-white/10">
-            <h2 className="text-xl font-bold text-white mb-4">Messages de contact</h2>
-            <p className="text-gray-400 text-sm">La section Messages reste fonctionnelle comme avant.</p>
-          </div>
+          <ContactMessagesTab />
         )}
 
       </div>
@@ -659,3 +656,134 @@ export default function AdminDashboard() {
   );
 }
 
+// ⭐ Nouveau composant : onglet Messages de contact
+function ContactMessagesTab() {
+  const [messages, setMessages] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+
+  const fetchMessages = async () => {
+    setLoading(true);
+    try {
+      const url = filter === 'unread'
+        ? '/api/comptes/contact/messages/?unread=1'
+        : '/api/comptes/contact/messages/';
+      const res = await apiClient.get(url);
+      setMessages(res.data || []);
+    } catch (err) {
+      console.error('Erreur chargement messages:', err);
+      setMessages([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchMessages(); }, [filter]);
+
+  const markRead = async (id: number) => {
+    try {
+      await apiClient.post(`/api/comptes/contact/messages/${id}/read/`);
+      fetchMessages();
+    } catch (err) {
+      console.error('Erreur marquage:', err);
+    }
+  };
+
+  const unreadCount = messages.filter(m => !m.is_read).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="glass-card rounded-2xl p-6 border border-white/10">
+        <div className="flex justify-between items-center mb-4 flex-wrap gap-3">
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <MessageSquare size={20} /> Messages de contact
+            {unreadCount > 0 && (
+              <span className="bg-brand-red text-white text-xs px-2 py-1 rounded-full">
+                {unreadCount} non lu{unreadCount > 1 ? 's' : ''}
+              </span>
+            )}
+          </h2>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setFilter('all')}
+              className={`px-3 py-1 rounded-lg text-sm ${
+                filter === 'all' ? 'bg-brand-yellow text-brand-dark' : 'bg-white/5 text-gray-300'
+              }`}
+            >
+              Tous
+            </button>
+            <button
+              onClick={() => setFilter('unread')}
+              className={`px-3 py-1 rounded-lg text-sm ${
+                filter === 'unread' ? 'bg-brand-yellow text-brand-dark' : 'bg-white/5 text-gray-300'
+              }`}
+            >
+              Non lus
+            </button>
+            <button
+              onClick={fetchMessages}
+              className="text-brand-yellow hover:text-yellow-400 bg-white/5 px-3 py-1 rounded-lg text-sm"
+            >
+              🔄
+            </button>
+          </div>
+        </div>
+
+        {loading ? (
+          <p className="text-gray-400 text-sm">Chargement...</p>
+        ) : messages.length === 0 ? (
+          <p className="text-gray-500 text-sm">
+            {filter === 'unread' ? 'Aucun message non lu.' : 'Aucun message.'}
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {messages.map((m) => (
+              <div key={m.id}
+                className={`rounded-xl p-4 border ${
+                  m.is_read ? 'bg-black/20 border-white/5' : 'bg-brand-yellow/5 border-brand-yellow/30'
+                }`}>
+                <div className="flex justify-between items-start gap-4 mb-2">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-white">{m.name}</span>
+                      {!m.is_read && (
+                        <span className="bg-brand-red text-white text-xs px-2 py-0.5 rounded-full">
+                          Nouveau
+                        </span>
+                      )}
+                      {m.is_spam && (
+                        <span className="bg-red-500/20 text-red-400 text-xs px-2 py-0.5 rounded-full">
+                          Spam
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-gray-400 mt-1">
+                      {m.email} {m.phone && `• ${m.phone}`}
+                    </div>
+                  </div>
+                  <div className="text-xs text-gray-500 whitespace-nowrap">
+                    {new Date(m.created_at).toLocaleString('fr-FR')}
+                  </div>
+                </div>
+                <div className="text-sm text-brand-yellow font-semibold mb-2">
+                  Objet : {m.subject}
+                </div>
+                <p className="text-gray-300 text-sm whitespace-pre-wrap mb-3">
+                  {m.message}
+                </p>
+                {!m.is_read && (
+                  <button
+                    onClick={() => markRead(m.id)}
+                    className="text-xs bg-green-500/20 text-green-400 hover:bg-green-500/30 px-3 py-1 rounded-lg"
+                  >
+                    ✓ Marquer comme lu
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,157 +1,286 @@
 // src/components/VideoCallModal.tsx
 import { useEffect, useRef, useState } from 'react';
-import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff } from 'lucide-react';
+import type { Socket } from 'socket.io-client';
+import { PhoneOff, Mic, MicOff, Video, VideoOff, Loader } from 'lucide-react';
 
 interface Props {
-  socket: any;
+  socket: Socket | null;
   targetUsername: string;
   myUsername: string;
   incomingOffer?: RTCSessionDescriptionInit | null;
   onClose: () => void;
 }
 
-export default function VideoCallModal({ socket, targetUsername, myUsername, incomingOffer, onClose }: Props) {
+const ICE_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+];
+
+export default function VideoCallModal({
+  socket, targetUsername, myUsername, incomingOffer, onClose,
+}: Props) {
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [callState, setCallState] = useState<'connecting' | 'ringing' | 'active' | 'ended' | 'error'>('connecting');
+  const [error, setError] = useState('');
+  const [audioOn, setAudioOn] = useState(true);
+  const [videoOn, setVideoOn] = useState(true);
+
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
-  const [callActive, setCallActive] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [videoOff, setVideoOff] = useState(false);
-  const [status, setStatus] = useState(incomingOffer ? 'Appel entrant...' : 'Appel en cours...');
-
-  const createPeer = async () => {
-    const pc = new RTCPeerConnection({
-      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
-    });
-
-    pc.ontrack = (event) => {
-      if (remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = event.streams[0];
-      }
-    };
-
-    pc.onicecandidate = (event) => {
-      if (event.candidate) {
-        socket.emit('call:ice-candidate', {
-          to: targetUsername,
-          from: myUsername,
-          candidate: event.candidate,
-        });
-      }
-    };
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
-      setCallActive(true);
-    } catch (err) {
-      alert('Impossible d\'accéder à la caméra/micro');
-      onClose();
-    }
-
-    pcRef.current = pc;
-    return pc;
-  };
-
-  // Initiateur de l'appel
-  const startCall = async () => {
-    const pc = await createPeer();
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    socket.emit('call:offer', { to: targetUsername, from: myUsername, offer });
-  };
-
-  // Récepteur de l'appel
-  const acceptCall = async () => {
-    if (!incomingOffer) return;
-    const pc = await createPeer();
-    await pc.setRemoteDescription(new RTCSessionDescription(incomingOffer));
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    socket.emit('call:answer', { to: targetUsername, from: myUsername, answer });
-    setStatus('Appel actif');
-  };
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const isCaller = !incomingOffer;
 
   useEffect(() => {
-    if (incomingOffer) {
-      setStatus('Appel entrant — cliquez pour accepter');
-    } else {
-      startCall();
-    }
+    let cancelled = false;
 
-    socket.on('call:answer', async (data: any) => {
-      if (pcRef.current && data.answer) {
-        await pcRef.current.setRemoteDescription(new RTCSessionDescription(data.answer));
-        setStatus('Appel actif');
+    const cleanup = () => {
+      if (pcRef.current) {
+        pcRef.current.close();
+        pcRef.current = null;
       }
-    });
-
-    socket.on('call:ice-candidate', async (data: any) => {
-      if (pcRef.current && data.candidate) {
-        try {
-          await pcRef.current.addIceCandidate(new RTCIceCandidate(data.candidate));
-        } catch (e) { /* ignore */ }
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((t) => t.stop());
+        localStreamRef.current = null;
       }
-    });
+      if (socket) {
+        socket.off('call:answer');
+        socket.off('call:ice-candidate');
+        socket.off('call:end');
+      }
+    };
 
-    socket.on('call:end', () => {
-      endCall();
-    });
+    const start = async () => {
+      try {
+        if (!socket) {
+          setError('Socket non connecté');
+          setCallState('error');
+          return;
+        }
+
+        // 1. Récupérer les médias locaux
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+        if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
+
+        localStreamRef.current = stream;
+        setLocalStream(stream);
+        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+
+        // 2. Créer la RTCPeerConnection
+        const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+        pcRef.current = pc;
+
+        stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+        pc.ontrack = (event) => {
+          const [remote] = event.streams;
+          if (remote) {
+            setRemoteStream(remote);
+            if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remote;
+          }
+        };
+
+        pc.onicecandidate = (event) => {
+          if (event.candidate && socket) {
+            socket.emit('call:ice-candidate', {
+              to: targetUsername,
+              candidate: event.candidate,
+              from: myUsername,
+            });
+          }
+        };
+
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'connected') setCallState('active');
+          else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+            setCallState('error');
+            setError('Connexion perdue');
+          }
+        };
+
+        // 3. Signalisation
+        if (isCaller) {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          socket.emit('call:offer', {
+            to: targetUsername,
+            offer,
+            from: myUsername,
+            room: 'dm',
+          });
+          setCallState('ringing');
+        } else {
+          if (!incomingOffer) {
+            setError('Offer manquante');
+            setCallState('error');
+            return;
+          }
+          await pc.setRemoteDescription(new RTCSessionDescription(incomingOffer));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit('call:answer', {
+            to: targetUsername,
+            answer,
+            from: myUsername,
+          });
+          setCallState('active');
+        }
+
+        // 4. Listeners
+        socket.on('call:answer', async (data: any) => {
+          if (data.from !== targetUsername) return;
+          if (pc.signalingState !== 'have-local-offer') return;
+          try {
+            await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+            setCallState('active');
+          } catch (e) {
+            console.error('setRemoteDescription error', e);
+          }
+        });
+
+        socket.on('call:ice-candidate', async (data: any) => {
+          if (data.from !== targetUsername) return;
+          try {
+            if (data.candidate) {
+              await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+            }
+          } catch (e) {
+            console.warn('ICE candidate error', e);
+          }
+        });
+
+        socket.on('call:end', (data: any) => {
+          if (data.from !== targetUsername) return;
+          cleanup();
+          setCallState('ended');
+          setTimeout(onClose, 500);
+        });
+      } catch (e: any) {
+        console.error('Erreur appel:', e);
+        setError(e.message || 'Impossible de démarrer l\'appel');
+        setCallState('error');
+      }
+    };
+
+    start();
 
     return () => {
-      socket.off('call:answer');
-      socket.off('call:ice-candidate');
-      socket.off('call:end');
+      cancelled = true;
+      cleanup();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const endCall = () => {
-    if (pcRef.current) {
-      pcRef.current.close();
-      pcRef.current = null;
-    }
-    socket.emit('call:end', { to: targetUsername, from: myUsername });
-    onClose();
-  };
-
-  const toggleMute = () => {
-    if (localVideoRef.current?.srcObject) {
-      const stream = localVideoRef.current.srcObject as MediaStream;
-      stream.getAudioTracks().forEach(t => (t.enabled = muted));
-      setMuted(!muted);
-    }
+  const toggleAudio = () => {
+    if (!localStream) return;
+    localStream.getAudioTracks().forEach((t) => (t.enabled = !audioOn));
+    setAudioOn(!audioOn);
   };
 
   const toggleVideo = () => {
-    if (localVideoRef.current?.srcObject) {
-      const stream = localVideoRef.current.srcObject as MediaStream;
-      stream.getVideoTracks().forEach(t => (t.enabled = videoOff));
-      setVideoOff(!videoOff);
+    if (!localStream) return;
+    localStream.getVideoTracks().forEach((t) => (t.enabled = !videoOn));
+    setVideoOn(!videoOn);
+  };
+
+  const hangUp = () => {
+    if (socket) socket.emit('call:end', { to: targetUsername, from: myUsername });
+    if (pcRef.current) pcRef.current.close();
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((t) => t.stop());
     }
+    onClose();
   };
 
   return (
-    <div className="fixed inset-0 bg-black/90 z-[60] flex flex-col items-center justify-center p-4">
-      <div className="text-white text-lg mb-4">{status}</div>
-      <div className="relative w-full max-w-4xl aspect-video bg-black rounded-2xl overflow-hidden">
-        <video ref={remoteVideoRef} autoPlay className="w-full h-full object-cover" />
-        <video ref={localVideoRef} autoPlay muted className="absolute bottom-4 right-4 w-40 h-40 object-cover rounded-lg border-2 border-white/30" />
-      </div>
-      <div className="flex gap-4 mt-6">
-        {incomingOffer && !callActive && (
-          <button onClick={acceptCall} className="bg-green-600 text-white px-6 py-3 rounded-full font-bold flex items-center gap-2">
-            <Phone size={20} /> Accepter
-          </button>
+    <div className="fixed inset-0 z-50 bg-black/95 flex flex-col">
+      {/* Vidéo distante (grande) */}
+      <div className="flex-1 relative flex items-center justify-center">
+        {remoteStream ? (
+          <video
+            ref={remoteVideoRef}
+            autoPlay
+            playsInline
+            className="w-full h-full object-contain"
+          />
+        ) : (
+          <div className="text-center text-gray-400">
+            {callState === 'ringing' && (
+              <>
+                <Loader size={48} className="animate-spin mx-auto mb-4 text-brand-yellow" />
+                <p className="text-xl">Appel en cours vers {targetUsername}...</p>
+              </>
+            )}
+            {callState === 'connecting' && (
+              <>
+                <Loader size={48} className="animate-spin mx-auto mb-4 text-brand-yellow" />
+                <p className="text-xl">Connexion...</p>
+              </>
+            )}
+            {callState === 'error' && (
+              <>
+                <PhoneOff size={48} className="mx-auto mb-4 text-red-400" />
+                <p className="text-xl text-red-400">{error || 'Erreur'}</p>
+              </>
+            )}
+            {callState === 'ended' && <p className="text-xl">Appel terminé</p>}
+          </div>
         )}
-        <button onClick={toggleMute} className="bg-white/10 text-white p-3 rounded-full">
-          {muted ? <MicOff size={20} /> : <Mic size={20} />}
+
+        {/* Vidéo locale (petite, coin) */}
+        <div className="absolute top-4 right-4 w-40 h-32 bg-black rounded-lg overflow-hidden border border-white/20">
+          <video
+            ref={localVideoRef}
+            autoPlay
+            playsInline
+            muted
+            className="w-full h-full object-cover"
+          />
+        </div>
+
+        {/* Nom du contact */}
+        <div className="absolute top-4 left-4 bg-black/60 px-4 py-2 rounded-lg text-white">
+          <div className="font-bold">{targetUsername}</div>
+          <div className="text-xs text-gray-300">
+            {callState === 'active' ? '🔴 En appel' :
+             callState === 'ringing' ? 'Sonnerie...' :
+             callState === 'connecting' ? 'Connexion...' : 'Terminé'}
+          </div>
+        </div>
+      </div>
+
+      {/* Contrôles */}
+      <div className="bg-black/80 p-6 flex justify-center gap-4">
+        <button
+          onClick={toggleAudio}
+          className={`p-4 rounded-full ${
+            audioOn ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-red-500 text-white'
+          }`}
+          title={audioOn ? 'Couper le micro' : 'Activer le micro'}
+        >
+          {audioOn ? <Mic size={24} /> : <MicOff size={24} />}
         </button>
-        <button onClick={toggleVideo} className="bg-white/10 text-white p-3 rounded-full">
-          {videoOff ? <VideoOff size={20} /> : <Video size={20} />}
+
+        <button
+          onClick={toggleVideo}
+          className={`p-4 rounded-full ${
+            videoOn ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-red-500 text-white'
+          }`}
+          title={videoOn ? 'Couper la caméra' : 'Activer la caméra'}
+        >
+          {videoOn ? <Video size={24} /> : <VideoOff size={24} />}
         </button>
-        <button onClick={endCall} className="bg-red-600 text-white px-6 py-3 rounded-full font-bold flex items-center gap-2">
-          <PhoneOff size={20} /> Raccrocher
+
+        <button
+          onClick={hangUp}
+          className="p-4 rounded-full bg-red-600 hover:bg-red-700 text-white"
+          title="Raccrocher"
+        >
+          <PhoneOff size={24} />
         </button>
       </div>
     </div>
