@@ -11,6 +11,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../api/client';
 import VideoCallModal from '../components/VideoCallModal';
+import GroupCallModal from '../components/GroupCallModal';
 
 interface Attachment {
   url: string;
@@ -73,6 +74,7 @@ export default function EmployeeChat() {
   const [unreadDMs, setUnreadDMs] = useState<Record<string, number>>({});
   const [callTarget, setCallTarget] = useState<string | null>(null);
   const [incomingCall, setIncomingCall] = useState<any>(null);
+  const [groupCallRoom, setGroupCallRoom] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -359,6 +361,50 @@ export default function EmployeeChat() {
     </div>
   );
 
+    // ⭐ Si appel vidéo actif → afficher la modale (EN PREMIER)
+  if (callTarget) {
+    return (
+      <VideoCallModal
+        socket={socket}
+        targetUsername={callTarget}
+        myUsername={username}
+        incomingOffer={incomingCall?.offer}
+        onClose={() => {
+          setCallTarget(null);
+          setIncomingCall(null);
+        }}
+      />
+    );
+  }
+
+  // ⭐ Appel de groupe actif
+  if (groupCallRoom) {
+    return (
+      <GroupCallModal
+        socket={socket}
+        room={groupCallRoom}
+        myUsername={username}
+        onClose={() => setGroupCallRoom(null)}
+      />
+    );
+  }
+
+  // ⭐ Appel vidéo 1-1 actif (FIX)
+  if (callTarget) {
+    return (
+      <VideoCallModal
+        socket={socket}
+        targetUsername={callTarget}
+        myUsername={username}
+        incomingOffer={incomingCall?.offer}
+        onClose={() => {
+          setCallTarget(null);
+          setIncomingCall(null);
+        }}
+      />
+    );
+  }
+
   // ⭐ ÉCRAN 1 : Choix du type
   if (mode === 'rooms') {
     return (
@@ -493,22 +539,17 @@ export default function EmployeeChat() {
     return (
       <div className="min-h-screen bg-brand-dark pt-24 pb-8 px-4 flex justify-center">
         <div className="glass-card w-full max-w-4xl rounded-2xl flex flex-col h-[75vh] overflow-hidden border border-white/10">
-          <div className="bg-black/40 px-6 py-4 border-b border-white/10 flex justify-between items-center flex-wrap gap-3">
-            <div className="flex items-center gap-3">
-              <button onClick={leaveRoom} className="p-2 rounded-lg bg-white/5 hover:bg-white/10">
-                <ArrowLeft size={18} className="text-gray-400" />
-              </button>
-              <div className={`w-3 h-3 rounded-full ${connected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></div>
-              <h2 className="text-lg font-bold text-white">
-                📢 {rooms.find(r => r.id === room)?.label || room}
-              </h2>
-            </div>
-            <div className="flex items-center gap-3">
-              <Users size={16} className="text-gray-400" />
-              <span className="text-gray-400 text-sm">{username}</span>
-            </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setGroupCallRoom(room)}
+              title="Lancer/Rejoindre un appel de groupe"
+              className="p-2 rounded-lg bg-purple-600/30 text-purple-300 hover:bg-purple-600/50 transition"
+            >
+              <Phone size={18} />
+            </button>
+            <Users size={16} className="text-gray-400" />
+            <span className="text-gray-400 text-sm">{username}</span>
           </div>
-
           <div className="flex-1 overflow-y-auto p-6 space-y-4">
             {roomMessages.length === 0 && (
               <div className="text-center text-gray-500 mt-10">Aucun message. Commencez la conversation !</div>
@@ -562,22 +603,11 @@ export default function EmployeeChat() {
     );
   }
 
-  // ⭐ Si appel vidéo actif → afficher la modale
-  if (callTarget) {
-    return (
-      <VideoCallModal
-        socket={socket}
-        targetUsername={callTarget}
-        myUsername={username}
-        incomingOffer={incomingCall?.offer}
-        onClose={() => {
-          setCallTarget(null);
-          setIncomingCall(null);
-        }}
-      />
-    );
-  }
-
+  if (callTarget) { ... }              // ⭐ EN PREMIER
+  if (mode === 'rooms') { ... }
+  if (mode === 'dm-list') { ... }
+  if (mode === 'chat' && room) { ... }
+  if (mode === 'dm-chat' && dmTarget) { ... }
   return null;
 
   // ⭐ Composant Input réutilisable

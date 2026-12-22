@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import EmployeesManager from './EmployeesManager';
+import ClientDetailsModal from '../components/ClientDetailsModal';
 
 interface FinancialData {
   revenues: {
@@ -66,6 +67,7 @@ export default function AdminDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>('financial');
   const [editingClient, setEditingClient] = useState<any>(null);
+  const [viewingClientId, setViewingClientId] = useState<number | null>(null);
   const navigate = useNavigate();
 
   const isSuperuser = !!user?.is_superuser;
@@ -399,12 +401,18 @@ export default function AdminDashboard() {
                           </td>
                           <td className="px-4 py-3 text-gray-300">{c.shop_discount_percent}%</td>
                           <td className="px-4 py-3 text-gray-300">{c.restaurant_discount_percent}%</td>
-                          <td className="px-4 py-3">
+                                                  <td className="px-4 py-3">
+                          <div className="flex gap-2">
+                            <button onClick={() => setViewingClientId(c.user_id)}
+                              className="text-cyan-400 hover:text-cyan-300 text-xs font-semibold">
+                              Voir
+                            </button>
                             <button onClick={() => setEditingClient(c)}
                               className="text-brand-yellow hover:text-yellow-400 text-xs font-semibold">
                               Modifier
                             </button>
-                          </td>
+                          </div>
+                        </td>
                         </tr>
                       );
                     })}
@@ -536,6 +544,12 @@ export default function AdminDashboard() {
               </div>
             )}
           </div>
+        )}
+        {viewingClientId && (
+          <ClientDetailsModal
+            userId={viewingClientId}
+            onClose={() => setViewingClientId(null)}
+          />
         )}
 
         {/* ============ TAB 3 : COMMANDES ============ */}
