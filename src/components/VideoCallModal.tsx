@@ -1,7 +1,7 @@
 // src/components/VideoCallModal.tsx
 import { useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
-import { PhoneOff, Mic, MicOff, Video, VideoOff, Loader } from 'lucide-react';
+import { PhoneOff, Mic, MicOff, Video, VideoOff, Loader, Volume2 } from 'lucide-react';
 
 interface Props {
   socket: Socket | null;
@@ -25,6 +25,7 @@ export default function VideoCallModal({
   const [error, setError] = useState('');
   const [audioOn, setAudioOn] = useState(true);
   const [videoOn, setVideoOn] = useState(true);
+  const [audioBlocked, setAudioBlocked] = useState(false); // ⭐ autoplay policy
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -61,14 +62,21 @@ export default function VideoCallModal({
 
         // 1. Récupérer les médias locaux
         const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
           video: { width: { ideal: 1280 }, height: { ideal: 720 } },
         });
         if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
 
+        // ⭐ Log diagnostic : vérifier que les pistes audio ET vidéo existent
+        console.log('[VideoCall] Local stream tracks:',
+          stream.getTracks().map((t) => `${t.kind}:${t.enabled}:${t.readyState}`));
+
         localStreamRef.current = stream;
         setLocalStream(stream);
-        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
 
         // 2. Créer la RTCPeerConnection
         const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
@@ -77,10 +85,13 @@ export default function VideoCallModal({
         stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
         pc.ontrack = (event) => {
+          console.log('[VideoCall] ontrack:', event.track.kind, event.track.readyState);
           const [remote] = event.streams;
           if (remote) {
             setRemoteStream(remote);
-            if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remote;
+            // ⭐ Log diagnostic côté distant
+            console.log('[VideoCall] Remote stream tracks:',
+              remote.getTracks().map((t) => `${t.kind}:${t.enabled}:${t.readyState}`));
           }
         };
 
@@ -175,6 +186,40 @@ export default function VideoCallModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // ⭐ Attacher le stream local via useEffect (évite la course React)
+  useEffect(() => {
+    if (localVideoRef.current && localStream) {
+      localVideoRef.current.srcObject = localStream;
+    }
+  }, [localStream]);
+
+  // ⭐ Attacher le stream distant + tenter play() (gère autoplay policy)
+  useEffect(() => {
+    if (!remoteVideoRef.current || !remoteStream) return;
+    remoteVideoRef.current.srcObject = remoteStream;
+    remoteVideoRef.current.muted = false;
+    remoteVideoRef.current.volume = 1.0;
+
+    remoteVideoRef.current.play()
+      .then(() => setAudioBlocked(false))
+      .catch((err) => {
+        console.warn('[VideoCall] play() échoué:', err.name, err.message);
+        if (err.name === 'NotAllowedError') {
+          setAudioBlocked(true);
+        }
+      });
+  }, [remoteStream]);
+
+  const unmuteRemote = () => {
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.muted = false;
+      remoteVideoRef.current.volume = 1.0;
+      remoteVideoRef.current.play()
+        .then(() => setAudioBlocked(false))
+        .catch((e) => console.warn('unmute failed', e));
+    }
+  };
+
   const toggleAudio = () => {
     if (!localStream) return;
     localStream.getAudioTracks().forEach((t) => (t.enabled = !audioOn));
@@ -198,7 +243,7 @@ export default function VideoCallModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/95 flex flex-col">
-      {/* Vidéo distante (grande) */}
+      {/* Vidéo distante */}
       <div className="flex-1 relative flex items-center justify-center">
         {remoteStream ? (
           <video
@@ -231,7 +276,19 @@ export default function VideoCallModal({
           </div>
         )}
 
-        {/* Vidéo locale (petite, coin) */}
+        {/* ⭐ Bouton "Activer le son" si autoplay bloqué */}
+        {audioBlocked && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10">
+            <button
+              onClick={unmuteRemote}
+              className="bg-brand-yellow text-brand-dark px-6 py-3 rounded-full font-bold flex items-center gap-2 shadow-2xl animate-pulse"
+            >
+              <Volume2 size={20} /> Cliquez pour activer le son
+            </button>
+          </div>
+        )}
+
+        {/* Vidéo locale */}
         <div className="absolute top-4 right-4 w-40 h-32 bg-black rounded-lg overflow-hidden border border-white/20">
           <video
             ref={localVideoRef}
@@ -242,7 +299,7 @@ export default function VideoCallModal({
           />
         </div>
 
-        {/* Nom du contact */}
+        {/* Info appel */}
         <div className="absolute top-4 left-4 bg-black/60 px-4 py-2 rounded-lg text-white">
           <div className="font-bold">{targetUsername}</div>
           <div className="text-xs text-gray-300">
@@ -255,31 +312,16 @@ export default function VideoCallModal({
 
       {/* Contrôles */}
       <div className="bg-black/80 p-6 flex justify-center gap-4">
-        <button
-          onClick={toggleAudio}
-          className={`p-4 rounded-full ${
-            audioOn ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-red-500 text-white'
-          }`}
-          title={audioOn ? 'Couper le micro' : 'Activer le micro'}
-        >
+        <button onClick={toggleAudio}
+          className={`p-4 rounded-full ${audioOn ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-red-500 text-white'}`}>
           {audioOn ? <Mic size={24} /> : <MicOff size={24} />}
         </button>
-
-        <button
-          onClick={toggleVideo}
-          className={`p-4 rounded-full ${
-            videoOn ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-red-500 text-white'
-          }`}
-          title={videoOn ? 'Couper la caméra' : 'Activer la caméra'}
-        >
+        <button onClick={toggleVideo}
+          className={`p-4 rounded-full ${videoOn ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-red-500 text-white'}`}>
           {videoOn ? <Video size={24} /> : <VideoOff size={24} />}
         </button>
-
-        <button
-          onClick={hangUp}
-          className="p-4 rounded-full bg-red-600 hover:bg-red-700 text-white"
-          title="Raccrocher"
-        >
+        <button onClick={hangUp}
+          className="p-4 rounded-full bg-red-600 hover:bg-red-700 text-white">
           <PhoneOff size={24} />
         </button>
       </div>

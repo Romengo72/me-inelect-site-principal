@@ -349,15 +349,32 @@ export default function GroupCallModal({ socket, room, myUsername, onClose }: Pr
 // Tuile vidéo distante
 function RemoteTile({ username, stream }: { username: string; stream: MediaStream }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const [blocked, setBlocked] = useState(false);
+
   useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream;
+    if (!ref.current) return;
+    ref.current.srcObject = stream;
+    ref.current.muted = false;
+    ref.current.volume = 1.0;
+    ref.current.play().catch((err) => {
+      if (err.name === 'NotAllowedError') setBlocked(true);
+    });
   }, [stream]);
+
   return (
     <div className="bg-black rounded-xl overflow-hidden border border-white/20 relative">
       <video ref={ref} autoPlay playsInline className="w-full h-full object-cover" />
       <div className="absolute bottom-2 left-2 bg-black/70 px-2 py-1 rounded text-white text-xs font-bold">
         {username}
       </div>
+      {blocked && (
+        <button
+          onClick={() => { ref.current?.play(); setBlocked(false); }}
+          className="absolute inset-0 bg-black/70 flex items-center justify-center text-brand-yellow font-bold text-sm"
+        >
+          🔊 Cliquer pour activer le son
+        </button>
+      )}
     </div>
   );
 }
