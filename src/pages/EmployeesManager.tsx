@@ -1,7 +1,7 @@
 // src/pages/EmployeesManager.tsx
 import { useState, useEffect } from 'react';
 import { apiClient } from '../api/client';
-import { Plus, Edit2, Ban, CheckCircle, Trash2, Loader, X, UserCog, Briefcase } from 'lucide-react';
+import { Plus, Edit2, Ban, CheckCircle, Trash2, Loader } from 'lucide-react';
 
 interface Employee {
   id: number;
@@ -318,7 +318,13 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function Field({ label, value, onChange, required, type = 'text' }: any) {
+function Field({ label, value, onChange, required, type = 'text' }: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  required?: boolean;
+  type?: string;
+}) {
   return (
     <div>
       <label className="text-xs text-gray-400 mb-1 block">{label}</label>

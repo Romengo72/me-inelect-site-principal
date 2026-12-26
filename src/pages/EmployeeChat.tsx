@@ -51,7 +51,7 @@ interface MessageInputProps {
   pendingFile: File | null;
   previewUrl: string | null;
   removePendingFile: () => void;
-  fileInputRef: React.RefObject<HTMLInputElement>;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
   handleFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   sendMessage: () => void;
   formatFileSize: (bytes: number) => string;
