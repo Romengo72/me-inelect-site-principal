@@ -1,45 +1,56 @@
 // src/pages/EmployeesManager.tsx
 import { useState, useEffect } from 'react';
 import { apiClient } from '../api/client';
-import { Plus, Briefcase } from 'lucide-react';
+import { Plus, Edit2, Ban, CheckCircle, Trash2, Loader, X, UserCog, Briefcase } from 'lucide-react';
+
+interface Employee {
+  id: number;
+  username: string;
+  email: string;
+  full_name: string;
+  phone: string;
+  role: 'admin' | 'gestionnaire' | 'agent';
+  is_active: boolean;
+  is_superuser: boolean;
+  position: { id: number; name: string; service: string } | null;
+  permissions: any;
+  created_at: string;
+}
+
+interface Position {
+  id: number; name: string; service: string; description: string; order: number;
+}
 
 export default function EmployeesManager() {
-  const [employees, setEmployees] = useState<any[]>([]);
-  const [positions, setPositions] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [positions, setPositions] = useState<Position[]>([]);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<number | null>(null);
   const [showCreate, setShowCreate] = useState(false);
-  const [editing, setEditing] = useState<any>(null);
-  const [localPerms, setLocalPerms] = useState<any>({});
+  const [editing, setEditing] = useState<Employee | null>(null);
 
-  const [form, setForm] = useState({
+  const [createForm, setCreateForm] = useState({
     username: '', email: '', full_name: '', phone: '',
     role: 'agent', position_id: '', password: '',
+  });
+
+  const [editForm, setEditForm] = useState({
+    username: '', email: '', full_name: '', phone: '',
+    role: 'agent', position_id: '',
   });
 
   const fetchEmployees = async () => {
     setLoading(true);
     try {
-      const [empResult, posResult] = await Promise.allSettled([
+      const [empRes, posRes] = await Promise.allSettled([
         apiClient.get('/api/comptes/employees/'),
         apiClient.get('/api/comptes/positions/'),
       ]);
-
-      if (empResult.status === 'fulfilled') {
-        setEmployees(empResult.value.data || []);
-      } else {
-        console.error('❌ Erreur /employees/ :', empResult.reason);
-        setEmployees([]);
-      }
-
-      if (posResult.status === 'fulfilled') {
-        setPositions(posResult.value.data || []);
-      } else {
-        console.error('❌ Erreur /positions/ :', posResult.reason);
-        setPositions([]);
-      }
-    } finally {
-      setLoading(false);
-    }
+      if (empRes.status === 'fulfilled') setEmployees(empRes.value.data || []);
+      else setEmployees([]);
+      if (posRes.status === 'fulfilled') setPositions(posRes.value.data || []);
+      else setPositions([]);
+    } finally { setLoading(false); }
   };
 
   useEffect(() => { fetchEmployees(); }, []);
@@ -47,288 +58,273 @@ export default function EmployeesManager() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const payload = { ...form, position_id: form.position_id || null };
+      const payload = { ...createForm, position_id: createForm.position_id || null };
       const res = await apiClient.post('/api/comptes/employees/create/', payload);
-      alert(`✅ Employé créé !\n\nUsername : ${res.data.username}\nMot de passe temporaire : ${res.data.password_temp}`);
+      alert(`✅ Employé créé !\n\nUsername : ${res.data.username}\nMot de passe : ${res.data.password_temp}`);
       setShowCreate(false);
-      setForm({ username: '', email: '', full_name: '', phone: '', role: 'agent', position_id: '', password: '' });
+      setCreateForm({ username: '', email: '', full_name: '', phone: '', role: 'agent', position_id: '', password: '' });
       fetchEmployees();
     } catch (err: any) {
       alert(err.response?.data?.error || 'Erreur lors de la création');
     }
   };
 
-  const handleDelete = async (userId: number, username: string) => {
-    if (!confirm(`Désactiver l'employé ${username} ?`)) return;
-    try {
-      await apiClient.delete(`/api/comptes/employees/${userId}/delete/`);
-      fetchEmployees();
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Erreur');
-    }
-  };
-
-  const openEditPerms = (emp: any) => {
+  const openEdit = (emp: Employee) => {
     setEditing(emp);
-    setLocalPerms(emp.permissions || {
-      can_view_finances: false, can_manage_orders: false,
-      can_manage_clients: false, can_manage_messages: false,
-      can_manage_news: false, can_manage_ads: false,
-      can_manage_ticker: false, can_manage_employees: false,
-      can_access_chat: true, can_view_visitors: false,
+    setEditForm({
+      username: emp.username,
+      email: emp.email,
+      full_name: emp.full_name,
+      phone: emp.phone || '',
+      role: emp.role,
+      position_id: emp.position?.id?.toString() || '',
     });
   };
 
-  const savePerms = async () => {
+  const handleEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    setBusy(editing.id);
     try {
-      await apiClient.post('/api/comptes/update-employee-permissions/', {
-        user_id: editing.id, permissions: localPerms,
+      await apiClient.post(`/api/comptes/employees/${editing.id}/update/`, {
+        ...editForm,
+        position_id: editForm.position_id || null,
       });
       setEditing(null);
       fetchEmployees();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Erreur');
-    }
+      alert(err.response?.data?.error || 'Erreur lors de la modification');
+    } finally { setBusy(null); }
   };
 
-  if (loading) return <p className="text-gray-400 text-sm">Chargement...</p>;
+  const handleToggleActive = async (emp: Employee) => {
+    const action = emp.is_active ? 'suspendre' : 'réactiver';
+    if (!confirm(`${action.charAt(0).toUpperCase() + action.slice(1)} ${emp.username} ?`)) return;
+    setBusy(emp.id);
+    try {
+      await apiClient.post(`/api/comptes/employees/${emp.id}/toggle-active/`);
+      fetchEmployees();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Erreur');
+    } finally { setBusy(null); }
+  };
 
-  const PERMISSIONS_LIST = [
-    { key: 'can_view_finances', label: '📊 Voir les finances', desc: 'Revenus, statistiques' },
-    { key: 'can_manage_orders', label: '🍽️ Gérer les commandes', desc: 'Commandes restaurant' },
-    { key: 'can_manage_clients', label: '👥 Gérer les clients', desc: 'Catégories clients' },
-    { key: 'can_manage_messages', label: '💬 Messages de contact', desc: 'Messages reçus' },
-    { key: 'can_manage_news', label: '📰 Gérer les actualités', desc: 'Actualités des pôles' },
-    { key: 'can_manage_ads', label: '📢 Gérer les publicités', desc: 'Zones publicitaires' },
-    { key: 'can_manage_ticker', label: '📣 Gérer la bande annonce', desc: 'Ticker du site' },
-    { key: 'can_manage_employees', label: '👔 Gérer les employés', desc: 'Ajouter/modifier employés' },
-    { key: 'can_access_chat', label: '🔒 Accès chat interne', desc: 'Portail employés' },
-    { key: 'can_view_visitors', label: '👁️ Voir visiteurs', desc: 'Statistiques de visite' },
-  ];
+  const handleDelete = async (emp: Employee) => {
+    if (!confirm(`Supprimer définitivement ${emp.username} ?\n\nCette action retire tous ses droits d'accès.`)) return;
+    setBusy(emp.id);
+    try {
+      await apiClient.delete(`/api/comptes/employees/${emp.id}/delete/`);
+      fetchEmployees();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Erreur');
+    } finally { setBusy(null); }
+  };
+
+  const roleBadge = (role: string) => {
+    if (role === 'admin') return <span className="text-xs bg-brand-red px-2 py-0.5 rounded-full">👑 Admin</span>;
+    if (role === 'gestionnaire') return <span className="text-xs bg-blue-600 px-2 py-0.5 rounded-full">💼 Gestionnaire</span>;
+    return <span className="text-xs bg-slate-600 px-2 py-0.5 rounded-full">👤 Agent</span>;
+  };
+
+  if (loading) return <div className="text-gray-400 text-sm">Chargement...</div>;
 
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center flex-wrap gap-2">
-        <div>
-          <h2 className="text-xl font-bold text-white">Employés de la structure ({employees.length})</h2>
-          <p className="text-xs text-gray-500 mt-1">💼 Agents, gestionnaires et administrateurs</p>
-        </div>
+        <h2 className="text-xl font-bold text-white">Employés ({employees.length})</h2>
         <button onClick={() => setShowCreate(true)}
-          className="bg-brand-yellow hover:bg-yellow-400 text-brand-dark px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2">
-          <Plus size={16} /> Créer un employé
+          className="bg-brand-yellow hover:bg-yellow-400 text-brand-dark px-4 py-2 rounded-lg font-bold flex items-center gap-2">
+          <Plus size={18} /> Créer un employé
         </button>
       </div>
 
-      {employees.length === 0 ? (
-        <div className="bg-black/30 rounded-xl p-8 text-center text-gray-500">
-          Aucun employé. Cliquez sur <strong className="text-brand-yellow">"+ Créer un employé"</strong> pour commencer.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {employees.map((emp) => (
-            <div key={emp.id} className="bg-black/30 rounded-xl p-4">
-              <div className="flex justify-between items-start gap-4 flex-wrap">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <span className="font-bold text-white">{emp.full_name}</span>
-                    <span className="text-xs text-gray-500">@{emp.username}</span>
-                    {emp.is_superuser ? (
-                      <span className="text-xs bg-brand-red px-2 py-0.5 rounded-full">👑 Admin</span>
-                    ) : emp.role === 'gestionnaire' ? (
-                      <span className="text-xs bg-blue-600 px-2 py-0.5 rounded-full">💼 Gestionnaire</span>
-                    ) : (
-                      <span className="text-xs bg-gray-600 px-2 py-0.5 rounded-full">👤 Agent</span>
-                    )}
-                    {!emp.is_active && (
-                      <span className="text-xs bg-red-500/20 text-red-400 px-2 py-0.5 rounded-full">Désactivé</span>
-                    )}
-                  </div>
-                  {emp.position && (
-                    <div className="flex items-center gap-1.5 text-xs text-brand-yellow mb-1">
-                      <Briefcase size={12} /> {emp.position.name}
-                      {emp.position.service && <span className="text-gray-500">— {emp.position.service}</span>}
-                    </div>
+      {/* Tableau */}
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs uppercase bg-white/5 text-gray-400">
+            <tr>
+              <th className="px-4 py-3 rounded-tl-lg">Employé</th>
+              <th className="px-4 py-3">Rôle</th>
+              <th className="px-4 py-3">Poste</th>
+              <th className="px-4 py-3">Statut</th>
+              <th className="px-4 py-3 rounded-tr-lg text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {employees.map((emp) => (
+              <tr key={emp.id} className="border-b border-white/5 hover:bg-white/5">
+                <td className="px-4 py-3">
+                  <div className="font-semibold text-white">{emp.full_name}</div>
+                  <div className="text-xs text-gray-500">@{emp.username} · {emp.email}</div>
+                </td>
+                <td className="px-4 py-3">{roleBadge(emp.role)}</td>
+                <td className="px-4 py-3 text-xs text-gray-300">
+                  {emp.position ? (
+                    <>
+                      <div className="text-brand-yellow font-semibold">{emp.position.name}</div>
+                      <div className="text-gray-500">{emp.position.service}</div>
+                    </>
+                  ) : '—'}
+                </td>
+                <td className="px-4 py-3">
+                  {emp.is_active ? (
+                    <span className="inline-flex items-center gap-1 text-xs bg-green-500/20 text-green-400 px-2 py-1 rounded-full">
+                      <CheckCircle size={12} /> Actif
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-xs bg-red-500/20 text-red-400 px-2 py-1 rounded-full">
+                      <Ban size={12} /> Suspendu
+                    </span>
                   )}
-                  <div className="text-xs text-gray-500">
-                    {emp.email} {emp.phone && `• ${emp.phone}`}
-                  </div>
-                </div>
-                {!emp.is_superuser && (
-                  <div className="flex gap-2">
-                    <button onClick={() => openEditPerms(emp)}
-                      className="text-brand-yellow hover:text-yellow-400 text-xs font-semibold">
-                      Permissions
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex justify-end gap-1">
+                    <button onClick={() => openEdit(emp)} disabled={busy === emp.id}
+                      title="Modifier"
+                      className="p-2 rounded-lg bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 disabled:opacity-50">
+                      <Edit2 size={14} />
                     </button>
-                    {emp.is_active && (
-                      <button onClick={() => handleDelete(emp.id, emp.username)}
-                        className="text-red-400 hover:text-red-300 text-xs font-semibold">
-                        Désactiver
-                      </button>
-                    )}
+                    <button onClick={() => handleToggleActive(emp)} disabled={busy === emp.id || emp.is_superuser}
+                      title={emp.is_active ? 'Suspendre' : 'Réactiver'}
+                      className={`p-2 rounded-lg disabled:opacity-50 ${
+                        emp.is_active ? 'bg-yellow-500/20 text-yellow-400 hover:bg-yellow-500/30' : 'bg-green-500/20 text-green-400 hover:bg-green-500/30'
+                      }`}>
+                      {emp.is_active ? <Ban size={14} /> : <CheckCircle size={14} />}
+                    </button>
+                    <button onClick={() => handleDelete(emp)} disabled={busy === emp.id || emp.is_superuser}
+                      title="Supprimer"
+                      className="p-2 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30 disabled:opacity-50">
+                      <Trash2 size={14} />
+                    </button>
                   </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
+      {/* Modal Création */}
       {showCreate && (
-        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
-             onClick={() => setShowCreate(false)}>
-          <div className="glass-card rounded-2xl p-8 max-w-lg w-full border border-white/20 max-h-[90vh] overflow-y-auto"
-               onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-start mb-6">
+        <Modal onClose={() => setShowCreate(false)} title="Créer un employé">
+          <form onSubmit={handleCreate} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Nom d'utilisateur" value={createForm.username}
+                onChange={(v) => setCreateForm({ ...createForm, username: v })} required />
+              <Field label="Email" type="email" value={createForm.email}
+                onChange={(v) => setCreateForm({ ...createForm, email: v })} required />
+              <Field label="Nom complet" value={createForm.full_name}
+                onChange={(v) => setCreateForm({ ...createForm, full_name: v })} />
+              <Field label="Téléphone" value={createForm.phone}
+                onChange={(v) => setCreateForm({ ...createForm, phone: v })} />
               <div>
-                <h3 className="text-xl font-bold text-white">Créer un employé</h3>
-                <p className="text-gray-400 text-sm">Compte + poste + permissions</p>
-              </div>
-              <button onClick={() => setShowCreate(false)} className="text-gray-400 hover:text-white text-2xl">×</button>
-            </div>
-
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm text-gray-300 mb-1">Username *</label>
-                  <input type="text" required value={form.username}
-                    onChange={e => setForm({ ...form, username: e.target.value })}
-                    className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm" />
-                </div>
-                <div>
-                  <label className="block text-sm text-gray-300 mb-1">Nom complet</label>
-                  <input type="text" value={form.full_name}
-                    onChange={e => setForm({ ...form, full_name: e.target.value })}
-                    className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm" />
-                </div>
+                <label className="text-xs text-gray-400 mb-1 block">Rôle</label>
+                <select value={createForm.role} onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
+                  className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white">
+                  <option value="agent">Agent</option>
+                  <option value="gestionnaire">Gestionnaire</option>
+                  <option value="admin">Admin</option>
+                </select>
               </div>
               <div>
-                <label className="block text-sm text-gray-300 mb-1">Email *</label>
-                <input type="email" required value={form.email}
-                  onChange={e => setForm({ ...form, email: e.target.value })}
-                  className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm" />
-              </div>
-              <div>
-                <label className="block text-sm text-gray-300 mb-1">Téléphone</label>
-                <input type="tel" value={form.phone}
-                  onChange={e => setForm({ ...form, phone: e.target.value })}
-                  className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm" />
-              </div>
-
-              {/* ⭐ Poste */}
-              <div>
-                <label className="block text-sm text-gray-300 mb-1 flex items-center gap-2">
-                  <Briefcase size={14} /> Poste dans la structure *
-                </label>
-                <select value={form.position_id}
-                  onChange={e => setForm({ ...form, position_id: e.target.value })}
-                  className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm">
-                  <option value="">— Sélectionner un poste —</option>
-                  {positions.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}{p.service ? ` (${p.service})` : ''}
-                    </option>
+                <label className="text-xs text-gray-400 mb-1 block">Poste</label>
+                <select value={createForm.position_id} onChange={(e) => setCreateForm({ ...createForm, position_id: e.target.value })}
+                  className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white">
+                  <option value="">— Aucun —</option>
+                  {positions.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} ({p.service})</option>
                   ))}
                 </select>
-                {positions.length === 0 && (
-                  <p className="text-xs text-orange-400 mt-1">
-                    ⚠️ Aucun poste. Exécutez le seed sur Render.
-                  </p>
-                )}
               </div>
-
-              {form.position_id && (
-                <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3">
-                  <p className="text-xs text-blue-300 font-semibold mb-2">
-                    Permissions par défaut de ce poste :
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(() => {
-                      const pos = positions.find(p => p.id.toString() === form.position_id);
-                      if (!pos) return null;
-                      const enabled = PERMISSIONS_LIST.filter(pl => pos.permissions[pl.key]);
-                      return enabled.map(pl => (
-                        <span key={pl.key} className="text-xs bg-blue-500/20 text-blue-200 px-2 py-0.5 rounded">
-                          {pl.label}
-                        </span>
-                      ));
-                    })()}
-                  </div>
-                </div>
-              )}
-
-              {/* ⭐ Type de compte — 3 options */}
-              <div>
-                <label className="block text-sm text-gray-300 mb-1">Type de compte *</label>
-                <select value={form.role}
-                  onChange={e => setForm({ ...form, role: e.target.value })}
-                  className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm">
-                  <option value="agent">👤 Agent (sans responsabilité — chat uniquement)</option>
-                  <option value="gestionnaire">💼 Employé (accès dashboard selon poste)</option>
-                  <option value="admin">👑 Administrateur (superuser — accès total)</option>
-                </select>
-                <p className="text-xs text-gray-500 mt-1">
-                  ℹ️ <strong>Agent</strong> = chat uniquement. <strong>Gestionnaire</strong> = dashboard selon poste. <strong>Admin</strong> = tout.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-300 mb-1">Mot de passe temporaire</label>
-                <input type="text" value={form.password}
-                  onChange={e => setForm({ ...form, password: e.target.value })}
-                  placeholder="Laisser vide pour génération automatique"
-                  className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm" />
-              </div>
-
-              <button type="submit"
-                className="w-full bg-brand-yellow hover:bg-yellow-400 text-brand-dark py-3 rounded-lg font-bold">
-                Créer l'employé
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {editing && (
-        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
-             onClick={() => setEditing(null)}>
-          <div className="glass-card rounded-2xl p-8 max-w-lg w-full border border-white/20 max-h-[90vh] overflow-y-auto"
-               onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-start mb-6">
-              <div>
-                <h3 className="text-xl font-bold text-white">Permissions de {editing.username}</h3>
-                <p className="text-gray-400 text-sm">Fonctions autorisées dans le dashboard</p>
-              </div>
-              <button onClick={() => setEditing(null)} className="text-gray-400 hover:text-white text-2xl">×</button>
             </div>
-
-            <div className="space-y-2 mb-6">
-              {PERMISSIONS_LIST.map(p => (
-                <label key={p.key}
-                  className="flex items-center justify-between p-3 bg-white/5 rounded-lg cursor-pointer hover:bg-white/10">
-                  <div>
-                    <div className="text-sm font-semibold text-white">{p.label}</div>
-                    <div className="text-xs text-gray-500">{p.desc}</div>
-                  </div>
-                  <input type="checkbox" checked={!!localPerms[p.key]}
-                    onChange={(e) => setLocalPerms({ ...localPerms, [p.key]: e.target.checked })}
-                    className="w-5 h-5 accent-brand-yellow" />
-                </label>
-              ))}
-            </div>
-
-            <div className="flex gap-2">
-              <button onClick={savePerms}
-                className="flex-1 bg-brand-yellow hover:bg-yellow-400 text-brand-dark py-3 rounded-lg font-bold">
-                Enregistrer
+            <Field label="Mot de passe (laisser vide → généré auto)" type="text" value={createForm.password}
+              onChange={(v) => setCreateForm({ ...createForm, password: v })} />
+            <div className="flex gap-2 pt-2">
+              <button type="submit" className="flex-1 bg-brand-yellow text-brand-dark py-3 rounded-lg font-bold">
+                Créer
               </button>
-              <button onClick={() => setEditing(null)}
-                className="flex-1 bg-white/10 hover:bg-white/20 text-white py-3 rounded-lg font-bold">
+              <button type="button" onClick={() => setShowCreate(false)}
+                className="flex-1 bg-white/10 text-white py-3 rounded-lg font-bold">
                 Annuler
               </button>
             </div>
-          </div>
-        </div>
+          </form>
+        </Modal>
       )}
+
+      {/* Modal Édition */}
+      {editing && (
+        <Modal onClose={() => setEditing(null)} title={`Modifier ${editing.username}`}>
+          <form onSubmit={handleEdit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Nom d'utilisateur" value={editForm.username}
+                onChange={(v) => setEditForm({ ...editForm, username: v })} required />
+              <Field label="Email" type="email" value={editForm.email}
+                onChange={(v) => setEditForm({ ...editForm, email: v })} required />
+              <Field label="Nom complet" value={editForm.full_name}
+                onChange={(v) => setEditForm({ ...editForm, full_name: v })} />
+              <Field label="Téléphone" value={editForm.phone}
+                onChange={(v) => setEditForm({ ...editForm, phone: v })} />
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Rôle</label>
+                <select value={editForm.role} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
+                  className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white">
+                  <option value="agent">Agent</option>
+                  <option value="gestionnaire">Gestionnaire</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Poste</label>
+                <select value={editForm.position_id} onChange={(e) => setEditForm({ ...editForm, position_id: e.target.value })}
+                  className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white">
+                  <option value="">— Aucun —</option>
+                  {positions.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} ({p.service})</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button type="submit" disabled={busy === editing.id}
+                className="flex-1 bg-brand-yellow text-brand-dark py-3 rounded-lg font-bold disabled:opacity-50">
+                {busy === editing.id ? <Loader size={18} className="animate-spin mx-auto" /> : 'Enregistrer'}
+              </button>
+              <button type="button" onClick={() => setEditing(null)}
+                className="flex-1 bg-white/10 text-white py-3 rounded-lg font-bold">
+                Annuler
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+// Composant modal générique
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="glass-card rounded-2xl p-6 max-w-2xl w-full border border-white/20 max-h-[90vh] overflow-y-auto"
+           onClick={(e) => e.stopPropagation()}>
+        <div className="flex justify-between items-center mb-4">
+          <h3 className="text-xl font-bold text-white">{title}</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-white text-2xl">×</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, value, onChange, required, type = 'text' }: any) {
+  return (
+    <div>
+      <label className="text-xs text-gray-400 mb-1 block">{label}</label>
+      <input type={type} value={value} onChange={(e) => onChange(e.target.value)}
+        required={required}
+        className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-yellow" />
     </div>
   );
 }
