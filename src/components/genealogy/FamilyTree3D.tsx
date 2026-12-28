@@ -1,5 +1,5 @@
 // src/components/genealogy/FamilyTree3D.tsx
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import ForceGraph3D from 'react-force-graph-3d';
 import * as THREE from 'three';
 import SpriteText from 'three-spritetext';
@@ -72,9 +72,10 @@ export default function FamilyTree3D({
             : '#8b5cf6';
 
       const radius = isSelected ? 7 : 5;
+      // ⭐ MeshBasicMaterial (pas besoin de lumière)
       const sphere = new THREE.Mesh(
         new THREE.SphereGeometry(radius, 16, 16),
-        new THREE.MeshLambertMaterial({ color }),
+        new THREE.MeshBasicMaterial({ color }),
       );
       group.add(sphere);
 
@@ -93,7 +94,6 @@ export default function FamilyTree3D({
       const label = new SpriteText(node.name);
       label.color = '#ffffff';
       label.textHeight = 3.5;
-      // ⭐ three-spritetext types incomplets : cast as any pour position
       (label as any).position.y = -10;
       group.add(label);
 
@@ -122,6 +122,31 @@ export default function FamilyTree3D({
     [members, onSelect],
   );
 
+  // ⭐ Auto-zoom quand la physique se stabilise
+  const handleEngineStop = useCallback(() => {
+    if (fgRef.current) {
+      try {
+        fgRef.current.zoomToFit(400, 50);
+      } catch (e) {
+        console.warn('[FamilyTree3D] zoomToFit failed', e);
+      }
+    }
+  }, []);
+
+  // ⭐ Fallback : zoom après 1 seconde
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (fgRef.current) {
+        try {
+          fgRef.current.zoomToFit(400, 50);
+        } catch (e) {
+          /* ignore */
+        }
+      }
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [graphData]);
+
   return (
     <div
       className="rounded-2xl overflow-hidden border border-white/10 bg-[#0a0e1a]"
@@ -145,6 +170,7 @@ export default function FamilyTree3D({
         linkDirectionalArrowRelPos={1}
         linkDirectionalParticles={0}
         onNodeClick={handleNodeClick as any}
+        onEngineStop={handleEngineStop}
         showNavInfo={false}
         enableNodeDrag={false}
         cooldownTicks={120}
