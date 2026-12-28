@@ -1,6 +1,8 @@
 // src/components/genealogy/FamilyTree3D.tsx
-// ⭐ v7 : fitDone retiré (TS6133) — fix build
+// ⭐ v8 : photos + labels always visible + orientation hiérarchique par génération
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// @ts-ignore
+import * as THREE from 'three';
 import ForceGraph3D from 'react-force-graph-3d';
 import { AlertTriangle } from 'lucide-react';
 import type { FamilyMember } from '../../types/genealogy';
@@ -18,7 +20,13 @@ interface GraphNode {
   name: string;
   gender: string;
   generation: number;
+  photo?: string | null;
+  birthYear?: number | null;
+  deathYear?: number | null;
   val: number;
+  fx?: number;
+  fy?: number;
+  fz?: number;
 }
 
 interface GraphLink {
@@ -39,6 +47,47 @@ function isWebGLAvailable(): boolean {
   }
 }
 
+function createLabelSprite(text: string, heightWorldUnits: number = 5): any {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const fontSize = 48;
+  const lineHeight = fontSize * 1.2;
+  const padding = 16;
+
+  ctx.font = `bold ${fontSize}px Arial, sans-serif`;
+  const lines = text.split('\n');
+  const maxWidth = Math.max(...lines.map(l => ctx.measureText(l).width));
+
+  canvas.width = Math.ceil(maxWidth + padding * 2);
+  canvas.height = Math.ceil(lines.length * lineHeight + padding * 2);
+
+  // Fond
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Texte
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold ${fontSize}px Arial, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  lines.forEach((line, i) => {
+    ctx.fillText(line, canvas.width / 2, padding + lineHeight * i + lineHeight / 2);
+  });
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+
+  const material = new THREE.SpriteMaterial({ map: texture });
+  const sprite = new THREE.Sprite(material);
+
+  const aspect = canvas.width / canvas.height;
+  sprite.scale.set(heightWorldUnits * aspect, heightWorldUnits, 1);
+
+  return sprite;
+}
+
 export default function FamilyTree3D({
   members,
   selectedId,
@@ -48,6 +97,8 @@ export default function FamilyTree3D({
 }: Props) {
   const fgRef = useRef<any>(undefined);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const hasFitRef = useRef(false);
+  const textureCache = useRef<Map<string, any>>(new Map());
   const [containerWidth, setContainerWidth] = useState<number>(800);
   const [webglOk] = useState<boolean>(() => isWebGLAvailable());
 
@@ -55,9 +106,7 @@ export default function FamilyTree3D({
     const el = containerRef.current;
     if (!el) return;
     const update = () => {
-      const w = el.clientWidth || 800;
-      console.log('[FamilyTree3D] container width:', w);
-      setContainerWidth(w);
+      setContainerWidth(el.clientWidth || 800);
     };
     update();
     const ro = new ResizeObserver(update);
@@ -65,15 +114,58 @@ export default function FamilyTree3D({
     return () => ro.disconnect();
   }, []);
 
+  // ─── Graph data avec positions fixes (orientation hiérarchique) ─────
   const graphData = useMemo(() => {
+    const H_SPACING = 180;
+    const V_SPACING = 180;
+
     const nodes: GraphNode[] = members.map(m => ({
       id: m.id,
       name: `${m.first_name} ${m.last_name}`,
       gender: m.gender,
-      generation: m.generation,
-      val: selectedId === m.id ? 12 : 7,
+      generation: m.generation ?? 0,
+      photo: m.photo,
+      birthYear: m.birth_date ? new Date(m.birth_date).getFullYear() : null,
+      deathYear: m.death_date ? new Date(m.death_date).getFullYear() : null,
+      val: selectedId === m.id ? 12 : 8,
     }));
 
+    // Grouper par génération
+    const byGen: Record<number, FamilyMember[]> = {};
+    members.forEach(m => {
+      const g = m.generation ?? 0;
+      if (!byGen[g]) byGen[g] = [];
+      byGen[g].push(m);
+    });
+
+    // Positionner chaque membre
+    Object.keys(byGen).forEach((gKey: string) => {
+      const gen = parseInt(gKey, 10);
+      const list = byGen[gen];
+
+      // Trier : par parent_id (regroupe la fratrie), puis par id
+      list.sort((a, b) => {
+        const pa = a.parent_ids.length ? Math.min(...a.parent_ids) : 999999;
+        const pb = b.parent_ids.length ? Math.min(...b.parent_ids) : 999999;
+        if (pa !== pb) return pa - pb;
+        return a.id - b.id;
+      });
+
+      const totalWidth = (list.length - 1) * H_SPACING;
+
+      list.forEach((m, i) => {
+        const node = nodes.find(n => n.id === m.id);
+        if (!node) return;
+        // X : horizontal (fratrie côte à côte)
+        node.fx = i * H_SPACING - totalWidth / 2;
+        // Y : vertical (négatif = plus bas → ancêtres en haut, descendants en bas)
+        node.fy = -gen * V_SPACING;
+        // Z : plat
+        node.fz = 0;
+      });
+    });
+
+    // Liens
     const links: GraphLink[] = [];
     members.forEach(m => {
       m.parent_ids.forEach(pid => {
@@ -88,21 +180,96 @@ export default function FamilyTree3D({
       });
     });
 
-    console.log('[FamilyTree3D] graphData:', {
-      nodes: nodes.length,
-      links: links.length,
-      sample: nodes.slice(0, 3),
-    });
+    console.log(
+      `[FamilyTree3D] nodes=${nodes.length} links=${links.length} gens=[${Object.keys(byGen).sort().join(',')}]`,
+    );
 
     return { nodes, links };
   }, [members, selectedId]);
 
-  const nodeColor = useCallback(
-    (node: any) => {
-      if (node.id === selectedId) return '#facc15';
-      if (node.gender === 'M') return '#3b82f6';
-      if (node.gender === 'F') return '#ec4899';
-      return '#8b5cf6';
+  useEffect(() => {
+    hasFitRef.current = false;
+  }, [graphData]);
+
+  // ─── Rendu custom des nœuds (photo + label) ─────────────────────────
+  const nodeThreeObject = useCallback(
+    (node: GraphNode) => {
+      const group = new THREE.Group();
+      const isSelected = node.id === selectedId;
+      const color = isSelected
+        ? '#facc15'
+        : node.gender === 'M'
+        ? '#3b82f6'
+        : node.gender === 'F'
+        ? '#ec4899'
+        : '#8b5cf6';
+      const radius = isSelected ? 10 : 8;
+
+      // Sphère de base (blanche si photo, colorée sinon)
+      const material = new THREE.MeshBasicMaterial({
+        color: node.photo ? '#ffffff' : color,
+      });
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 16, 16),
+        material,
+      );
+      group.add(sphere);
+
+      // Photo (si présente) — chargée avec cache
+      if (node.photo) {
+        const cached = textureCache.current.get(node.photo);
+        if (cached) {
+          material.map = cached;
+          material.needsUpdate = true;
+        } else {
+          const loader = new THREE.TextureLoader();
+          loader.crossOrigin = 'anonymous';
+          loader.load(
+            node.photo,
+            (texture: any) => {
+              textureCache.current.set(node.photo!, texture);
+              material.map = texture;
+              material.needsUpdate = true;
+            },
+            undefined,
+            () => {
+              // Fallback couleur si la photo ne charge pas
+              material.color.set(color);
+              material.needsUpdate = true;
+              console.warn('[FamilyTree3D] photo load failed:', node.name);
+            },
+          );
+        }
+      }
+
+      // Halo pour sélection
+      if (isSelected) {
+        const halo = new THREE.Mesh(
+          new THREE.SphereGeometry(radius + 2.5, 16, 16),
+          new THREE.MeshBasicMaterial({
+            color,
+            transparent: true,
+            opacity: 0.25,
+          }),
+        );
+        group.add(halo);
+      }
+
+      // Label toujours visible (nom + années)
+      const lifespan =
+        node.birthYear !== null && node.birthYear !== undefined
+          ? node.deathYear
+            ? `${node.birthYear}–${node.deathYear}`
+            : `${node.birthYear}`
+          : '';
+      const labelText = lifespan ? `${node.name}\n${lifespan}` : node.name;
+      const label = createLabelSprite(labelText, 5);
+      if (label) {
+        label.position.y = -radius - 7;
+        group.add(label);
+      }
+
+      return group;
     },
     [selectedId],
   );
@@ -110,34 +277,15 @@ export default function FamilyTree3D({
   const handleNodeClick = useCallback(
     (node: any) => {
       const member = members.find(m => m.id === node.id);
-      if (!member) return;
-      onSelect(member);
-
-      if (fgRef.current && node) {
-        const { x = 0, y = 0, z = 0 } = node;
-        const distance = 120;
-        const ratio = 1 + distance / Math.hypot(x, y, z || 1);
-        fgRef.current.cameraPosition(
-          { x: x * ratio, y: y * ratio, z: (z || 0) * ratio },
-          { x, y, z },
-          800,
-        );
-      }
+      if (member) onSelect(member);
     },
     [members, onSelect],
   );
 
   const doFit = useCallback(() => {
-    if (!fgRef.current) {
-      console.warn('[FamilyTree3D] doFit: no ref');
-      return;
-    }
-    if (!graphData.nodes.length) {
-      console.warn('[FamilyTree3D] doFit: no nodes');
-      return;
-    }
+    if (!fgRef.current || !graphData.nodes.length) return;
     try {
-      fgRef.current.zoomToFit(600, 80);
+      fgRef.current.zoomToFit(600, 100);
       console.log('[FamilyTree3D] zoomToFit OK');
     } catch (e) {
       console.warn('[FamilyTree3D] zoomToFit failed', e);
@@ -145,26 +293,25 @@ export default function FamilyTree3D({
   }, [graphData.nodes.length]);
 
   const handleEngineStop = useCallback(() => {
-    console.log('[FamilyTree3D] engine stopped');
+    if (hasFitRef.current) return;
+    hasFitRef.current = true;
     setTimeout(doFit, 100);
   }, [doFit]);
 
+  // Fallback fit après 1s
   useEffect(() => {
     if (!graphData.nodes.length) return;
-    const t1 = setTimeout(doFit, 800);
-    const t2 = setTimeout(doFit, 2500);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
+    const t = setTimeout(doFit, 1000);
+    return () => clearTimeout(t);
   }, [graphData, doFit]);
 
+  // Recenter manuel
   useEffect(() => {
     if (recenterTrigger === 0) return;
-    console.log('[FamilyTree3D] recenterTrigger changed:', recenterTrigger);
     setTimeout(doFit, 100);
   }, [recenterTrigger, doFit]);
 
+  // ─── Fallback WebGL ──────────────────────────────────────────────────
   if (!webglOk) {
     return (
       <div
@@ -175,9 +322,7 @@ export default function FamilyTree3D({
           <AlertTriangle size={20} />
           <h3 className="font-bold">WebGL indisponible</h3>
         </div>
-        <p className="text-gray-300 text-sm mb-4">
-          Votre navigateur ne supporte pas WebGL. Voici la liste de vos membres :
-        </p>
+        <p className="text-gray-300 text-sm mb-4">Liste de vos membres :</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {members.map(m => (
             <button
@@ -188,11 +333,6 @@ export default function FamilyTree3D({
               <span className="text-white font-semibold">
                 {m.first_name} {m.last_name}
               </span>
-              {m.birth_date && (
-                <span className="text-gray-400 text-xs ml-2">
-                  ({new Date(m.birth_date).getFullYear()})
-                </span>
-              )}
             </button>
           ))}
         </div>
@@ -219,19 +359,16 @@ export default function FamilyTree3D({
     >
       <ForceGraph3D
         ref={fgRef}
-        graphData={graphData}
+        graphData={graphData as any}
         width={containerWidth}
         height={height}
         backgroundColor="#0a0e1a"
-        nodeColor={nodeColor as any}
-        nodeVal="val"
-        nodeLabel="name"
-        nodeOpacity={1}
-        nodeRelSize={6}
+        nodeThreeObject={nodeThreeObject as any}
+        nodeThreeObjectExtend={false}
         linkColor={(link: any) =>
           link.type === 'spouse' ? '#ec4899' : '#3b82f6'
         }
-        linkOpacity={0.7}
+        linkOpacity={0.6}
         linkWidth={1.2}
         linkDirectionalArrowLength={3.5}
         linkDirectionalArrowRelPos={1}
@@ -239,9 +376,8 @@ export default function FamilyTree3D({
         onNodeClick={handleNodeClick as any}
         onEngineStop={handleEngineStop}
         showNavInfo={false}
-        enableNodeDrag={true}
-        cooldownTicks={300}
-        warmupTicks={60}
+        enableNodeDrag={false}
+        cooldownTicks={200}
         d3AlphaDecay={0.02}
         d3VelocityDecay={0.3}
       />
