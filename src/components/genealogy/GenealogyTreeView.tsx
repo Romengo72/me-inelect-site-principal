@@ -1,45 +1,11 @@
 // src/components/genealogy/GenealogyTreeView.tsx
-// ⭐ v3 : vue arbre 2D auto-suffisante (aucune dépendance externe)
-import { useEffect, useState, useMemo } from 'react';
+// ⭐ v4 : vue 3D + sélecteur famille + panneau détail
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Users, Loader, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Users, Loader, AlertCircle, RotateCcw } from 'lucide-react';
 import { apiClient } from '../../api/client';
-
-interface FamilyMember {
-  id: number;
-  family_id: number;
-  first_name: string;
-  last_name: string;
-  maiden_name?: string | null;
-  gender: 'M' | 'F' | 'O';
-  birth_date?: string | null;
-  death_date?: string | null;
-  birth_place?: string | null;
-  death_place?: string | null;
-  photo?: string | null;
-  biography?: string | null;
-  is_living: boolean;
-  generation: number;
-  parent_ids: number[];
-  spouse_ids: number[];
-  children_ids: number[];
-  biometric_enrolled: boolean;
-}
-
-interface Family {
-  id: number;
-  name: string;
-  slug: string;
-  description?: string | null;
-  member_count: number;
-  my_role: 'owner' | 'editor' | 'viewer';
-}
-
-interface TreeData {
-  family: Family;
-  members: FamilyMember[];
-  root_id: number | null;
-}
+import FamilyTree3D from './FamilyTree3D';
+import type { FamilyMember, Family, TreeData } from '../../types/genealogy';
 
 export default function GenealogyTreeView() {
   const [families, setFamilies] = useState<Family[]>([]);
@@ -48,6 +14,7 @@ export default function GenealogyTreeView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedMember, setSelectedMember] = useState<FamilyMember | null>(null);
+  const [resetKey, setResetKey] = useState(0);
 
   useEffect(() => {
     setLoading(true);
@@ -63,7 +30,7 @@ export default function GenealogyTreeView() {
         }
       })
       .catch(err => {
-        setError(err?.response?.data?.error || 'Erreur de chargement des familles.');
+        setError(err?.response?.data?.error || 'Erreur de chargement.');
         setLoading(false);
       });
   }, []);
@@ -74,7 +41,10 @@ export default function GenealogyTreeView() {
     setError(null);
     apiClient
       .get(`/api/genealogy/families/${selectedFamilyId}/tree/`)
-      .then(res => setTree(res.data))
+      .then(res => {
+        setTree(res.data);
+        setResetKey(k => k + 1);
+      })
       .catch(err =>
         setError(err?.response?.data?.error || "Erreur de chargement de l'arbre."),
       )
@@ -119,47 +89,69 @@ export default function GenealogyTreeView() {
         <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
           <div>
             <h1 className="text-3xl font-black text-white">
-              Mon Arbre Généalogique
+              Mon Arbre Généalogique <span className="text-brand-yellow">3D</span>
             </h1>
             {tree && (
               <p className="text-gray-400 mt-1 text-sm">
                 {tree.family.name} — {tree.members.length} membre
-                {tree.members.length > 1 ? 's' : ''}
+                {tree.members.length > 1 ? 's' : ''} • Glisser pour tourner, molette pour zoomer
               </p>
             )}
           </div>
-          {families.length > 1 && (
-            <select
-              value={selectedFamilyId || ''}
-              onChange={e => setSelectedFamilyId(Number(e.target.value))}
-              className="bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-white"
-            >
-              {families.map(f => (
-                <option key={f.id} value={f.id}>
-                  {f.name} ({f.member_count} membres)
-                </option>
-              ))}
-            </select>
-          )}
+          <div className="flex gap-2">
+            {families.length > 1 && (
+              <select
+                value={selectedFamilyId || ''}
+                onChange={e => setSelectedFamilyId(Number(e.target.value))}
+                className="bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-white"
+              >
+                {families.map(f => (
+                  <option key={f.id} value={f.id}>
+                    {f.name} ({f.member_count})
+                  </option>
+                ))}
+              </select>
+            )}
+            {tree && tree.members.length > 0 && (
+              <button
+                onClick={() => setResetKey(k => k + 1)}
+                className="bg-white/5 hover:bg-white/10 text-white px-3 py-2 rounded-lg flex items-center gap-2 text-sm"
+                title="Recentrer la caméra"
+              >
+                <RotateCcw size={14} /> Recentrer
+              </button>
+            )}
+          </div>
         </div>
 
         {tree && tree.members.length === 0 ? (
           <div className="glass-card rounded-2xl p-12 text-center">
             <Users className="mx-auto text-gray-500 mb-4" size={48} />
             <h3 className="text-xl font-bold text-white mb-2">Arbre vide</h3>
-            <p className="text-gray-400">
-              Aucun membre dans cette famille pour l'instant.
+            <p className="text-gray-400 mb-2">
+              Aucun membre dans cette famille.
+            </p>
+            <p className="text-gray-500 text-xs">
+              Créez un membre via l'API ou Django admin :
+              <code className="ml-1 text-brand-yellow">
+                POST /api/genealogy/members/
+              </code>
             </p>
           </div>
         ) : tree ? (
-          <div className="glass-card rounded-2xl p-6 overflow-x-auto">
-            <FamilyTree
+          <>
+            <FamilyTree3D
+              key={resetKey}
               members={tree.members}
-              rootId={tree.root_id}
-              onSelect={setSelectedMember}
               selectedId={selectedMember?.id}
+              onSelect={setSelectedMember}
+              height={680}
             />
-          </div>
+            <p className="text-center text-xs text-gray-500 mt-3">
+              🖱️ Clic gauche : tourner • Molette : zoomer • Clic droit : déplacer
+              • Clic sur un nœud : détails
+            </p>
+          </>
         ) : null}
       </div>
 
@@ -170,198 +162,6 @@ export default function GenealogyTreeView() {
         />
       )}
     </div>
-  );
-}
-
-function FamilyTree({
-  members,
-  rootId,
-  onSelect,
-  selectedId,
-}: {
-  members: FamilyMember[];
-  rootId: number | null;
-  onSelect: (m: FamilyMember) => void;
-  selectedId?: number;
-}) {
-  const roots = useMemo(() => {
-    const byId = new Map(members.map(m => [m.id, m]));
-    const visited = new Set<number>();
-    const roots: FamilyMember[] = [];
-
-    if (rootId) {
-      const r = byId.get(rootId);
-      if (r) {
-        roots.push(r);
-        visited.add(r.id);
-      }
-    }
-    members.forEach(m => {
-      if (!visited.has(m.id) && m.parent_ids.length === 0) {
-        roots.push(m);
-        visited.add(m.id);
-      }
-    });
-    members.forEach(m => {
-      if (!visited.has(m.id)) {
-        const hasParentInTree = m.parent_ids.some(pid => byId.has(pid));
-        if (!hasParentInTree) {
-          roots.push(m);
-          visited.add(m.id);
-        }
-      }
-    });
-    members.forEach(m => {
-      if (!visited.has(m.id)) {
-        roots.push(m);
-        visited.add(m.id);
-      }
-    });
-    return roots;
-  }, [members, rootId]);
-
-  return (
-    <div className="flex flex-col items-center gap-8 min-w-max">
-      {roots.map(r => (
-        <TreeNode
-          key={r.id}
-          member={r}
-          members={members}
-          onSelect={onSelect}
-          selectedId={selectedId}
-        />
-      ))}
-    </div>
-  );
-}
-
-function TreeNode({
-  member,
-  members,
-  onSelect,
-  selectedId,
-}: {
-  member: FamilyMember;
-  members: FamilyMember[];
-  onSelect: (m: FamilyMember) => void;
-  selectedId?: number;
-}) {
-  const byId = useMemo(() => new Map(members.map(m => [m.id, m])), [members]);
-
-  const children = member.children_ids
-    .map(id => byId.get(id))
-    .filter(
-      (c): c is FamilyMember =>
-        !!c && (c.parent_ids.length === 0 || c.parent_ids[0] === member.id),
-    );
-
-  const spouses = member.spouse_ids
-    .map(id => byId.get(id))
-    .filter((s): s is FamilyMember => !!s);
-
-  return (
-    <div className="flex flex-col items-center">
-      <div className="flex items-center gap-2 flex-wrap justify-center">
-        <MemberNode
-          member={member}
-          onClick={onSelect}
-          selected={selectedId === member.id}
-        />
-        {spouses.length > 0 && (
-          <>
-            <div className="w-4 h-0.5 bg-pink-400/60 rounded" />
-            {spouses.map(s => (
-              <MemberNode
-                key={s.id}
-                member={s}
-                onClick={onSelect}
-                selected={selectedId === s.id}
-              />
-            ))}
-          </>
-        )}
-      </div>
-
-      {children.length > 0 && (
-        <>
-          <div className="w-0.5 h-8 bg-white/30" />
-          <div className="flex gap-6 items-start flex-wrap justify-center">
-            {children.map(c => (
-              <TreeNode
-                key={c.id}
-                member={c}
-                members={members}
-                onSelect={onSelect}
-                selectedId={selectedId}
-              />
-            ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function MemberNode({
-  member,
-  onClick,
-  selected,
-}: {
-  member: FamilyMember;
-  onClick: (m: FamilyMember) => void;
-  selected?: boolean;
-}) {
-  const initials = `${member.first_name?.[0] ?? ''}${member.last_name?.[0] ?? ''}`.toUpperCase();
-  const birthYear = member.birth_date
-    ? new Date(member.birth_date).getFullYear()
-    : null;
-  const lifespan = birthYear
-    ? member.death_date
-      ? `${birthYear}–${new Date(member.death_date).getFullYear()}`
-      : `né(e) ${birthYear}`
-    : null;
-
-  const genderBorder =
-    member.gender === 'M'
-      ? 'border-blue-400/40'
-      : member.gender === 'F'
-      ? 'border-pink-400/40'
-      : 'border-purple-400/40';
-
-  return (
-    <button
-      onClick={() => onClick(member)}
-      className={`w-44 rounded-2xl border backdrop-blur-sm p-3 text-left transition-all hover:scale-105 ${
-        selected
-          ? 'bg-brand-yellow/20 border-brand-yellow shadow-lg'
-          : `bg-white/5 ${genderBorder}`
-      }`}
-    >
-      <div className="flex items-center gap-3">
-        {member.photo ? (
-          <img
-            src={member.photo}
-            alt={member.first_name}
-            className="w-12 h-12 rounded-full object-cover border-2 border-white/20 flex-shrink-0"
-          />
-        ) : (
-          <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center text-white font-bold flex-shrink-0">
-            {initials || '?'}
-          </div>
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="text-white font-bold text-sm truncate">
-            {member.first_name} {member.last_name}
-          </p>
-          {lifespan && <p className="text-gray-300 text-xs">{lifespan}</p>}
-        </div>
-      </div>
-      {member.biometric_enrolled && (
-        <div className="mt-2 text-right">
-          <span className="text-green-400 text-xs">● biométrie</span>
-        </div>
-      )}
-    </button>
   );
 }
 
