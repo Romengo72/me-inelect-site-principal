@@ -1,7 +1,4 @@
 // src/types/genealogy.ts
-// ⭐ Tous les types du module généalogie — source unique de vérité
-
-// ─── Membre de famille ────────────────────────────────────
 export type Gender = 'M' | 'F' | 'O';
 
 export interface FamilyMember {
@@ -27,7 +24,6 @@ export interface FamilyMember {
   updated_at?: string;
 }
 
-// ─── Famille (partage) ────────────────────────────────────
 export type FamilyRole = 'owner' | 'editor' | 'viewer';
 
 export interface Family {
@@ -52,7 +48,6 @@ export interface FamilyMembership {
   joined_at: string;
 }
 
-// ─── Arbre / payloads ─────────────────────────────────────
 export interface TreeData {
   family: Family;
   members: FamilyMember[];
@@ -64,7 +59,6 @@ export interface GenealogyTreePayload {
   root_id: number | null;
 }
 
-// ─── Accès / stats ────────────────────────────────────────
 export interface GenealogyAccess {
   has_access: boolean;
   paid: boolean;
@@ -81,7 +75,6 @@ export interface GenealogyStats {
   users_count?: number;
 }
 
-// ─── Création / édition ───────────────────────────────────
 export interface CreateMemberPayload {
   first_name: string;
   last_name: string;
@@ -97,7 +90,6 @@ export interface CreateMemberPayload {
   spouse_ids?: number[];
 }
 
-// ─── Recherche de parenté (IA BFS) ────────────────────────
 export interface RelationshipPathNode {
   id: number;
   name: string;
@@ -116,4 +108,60 @@ export interface RelationshipResult {
     distance_b: number;
   } | null;
   message?: string;
+}
+
+// ⭐ NOUVEAU — QCM (Phase 5.1)
+export interface QcmPerson {
+  first_name?: string;
+  last_name?: string;
+  maiden_name?: string;
+  gender?: Gender;
+  birth_date?: string;
+  birth_year?: number;
+  birth_place?: string;
+  is_living?: boolean;
+}
+
+export interface QcmData {
+  self?: QcmPerson;
+  parents?: {
+    father?: QcmPerson;
+    mother?: QcmPerson;
+  };
+  grandparents?: {
+    paternal_grandfather?: QcmPerson;
+    paternal_grandmother?: QcmPerson;
+    maternal_grandfather?: QcmPerson;
+    maternal_grandmother?: QcmPerson;
+  };
+  great_grandparents?: {
+    paternal_grandfather_father?: QcmPerson;
+    paternal_grandfather_mother?: QcmPerson;
+    paternal_grandmother_father?: QcmPerson;
+    paternal_grandmother_mother?: QcmPerson;
+    maternal_grandfather_father?: QcmPerson;
+    maternal_grandfather_mother?: QcmPerson;
+    maternal_grandmother_father?: QcmPerson;
+    maternal_grandmother_mother?: QcmPerson;
+  };
+}
+
+export interface QcmSubmission {
+  id: number;
+  submission_id: string;
+  current_level: number;
+  status: 'draft' | 'submitted' | 'generated';
+  data: QcmData;
+  generated_at?: string | null;
+  generated_member_ids: number[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QcmSubmitResult {
+  submission_id: string;
+  family_id: number;
+  created_count: number;
+  created_member_ids: number[];
+  message: string;
 }
