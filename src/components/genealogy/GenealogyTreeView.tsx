@@ -1,9 +1,10 @@
 // src/components/genealogy/GenealogyTreeView.tsx
+// ⭐ v6 : recenterTrigger + QCM reload robuste + logs
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft, Users, Loader, AlertCircle, RotateCcw, TreePine,
-  ClipboardList, Search, Share2,
+  ClipboardList, Search, Share2, RefreshCw,
 } from 'lucide-react';
 import { apiClient } from '../../api/client';
 import FamilyTree3D from './FamilyTree3D';
@@ -19,15 +20,18 @@ export default function GenealogyTreeView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedMember, setSelectedMember] = useState<FamilyMember | null>(null);
-  const [resetKey, setResetKey] = useState(0);
+  const [recenterTrigger, setRecenterTrigger] = useState(0);
+  const [treeVersion, setTreeVersion] = useState(0);
   const [tab, setTab] = useState<Tab>('tree');
 
+  // ─── Charger familles ────────────────────────────────
   const loadFamilies = useCallback(() => {
     setLoading(true);
     apiClient
       .get('/api/genealogy/families/')
       .then(res => {
         const list: Family[] = res.data || [];
+        console.log('[GenealogyTreeView] families:', list.map(f => ({ id: f.id, name: f.name, members: f.member_count })));
         setFamilies(list);
         if (list.length > 0) {
           setSelectedFamilyId(list[0].id);
@@ -43,34 +47,63 @@ export default function GenealogyTreeView() {
 
   useEffect(() => { loadFamilies(); }, [loadFamilies]);
 
-  const loadTree = useCallback(() => {
-    if (!selectedFamilyId) return;
-    setLoading(true);
-    setError(null);
-    apiClient
-      .get(`/api/genealogy/families/${selectedFamilyId}/tree/`)
-      .then(res => {
-        setTree(res.data);
-        setResetKey(k => k + 1);
+  // ─── Charger arbre ───────────────────────────────────
+  const loadTree = useCallback(
+    async (options?: { switchToQcmIfEmpty?: boolean }) => {
+      if (!selectedFamilyId) {
+        console.log('[loadTree] no selectedFamilyId');
+        return;
+      }
+      console.log('[loadTree] fetching for family', selectedFamilyId);
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await apiClient.get(`/api/genealogy/families/${selectedFamilyId}/tree/`);
         const membersCount = res.data?.members?.length ?? 0;
-        if (membersCount === 0) {
+        console.log('[loadTree] response: members =', membersCount, 'root =', res.data?.root_id);
+        setTree(res.data);
+        setTreeVersion(v => v + 1);
+        if (options?.switchToQcmIfEmpty !== false && membersCount === 0) {
+          console.log('[loadTree] empty tree → switch to QCM');
           setTab('qcm');
         }
-      })
-      .catch(err =>
-        setError(err?.response?.data?.error || "Erreur de chargement de l'arbre."),
-      )
-      .finally(() => setLoading(false));
-  }, [selectedFamilyId]);
+      } catch (err: any) {
+        console.error('[loadTree] error:', err);
+        setError(err?.response?.data?.error || "Erreur de chargement de l'arbre.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [selectedFamilyId],
+  );
 
   useEffect(() => { loadTree(); }, [loadTree]);
 
-  const handleQcmSuccess = (_result: QcmSubmitResult) => {
-    loadTree();
-    setTab('tree');
-  };
+  // ─── QCM Success ─────────────────────────────────────
+  const handleQcmSuccess = useCallback(
+    async (_result: QcmSubmitResult) => {
+      console.log('[QCM] submit success, forcing tree reload');
+      // 1) Basculer sur l'onglet arbre immédiatement
+      setTab('tree');
+      // 2) Recharger l'arbre — ne PAS auto-switch vers QCM si vide
+      await loadTree({ switchToQcmIfEmpty: false });
+      // 3) Deuxième tentative après 500ms (au cas où la DB n'ait pas fini)
+      setTimeout(() => {
+        console.log('[QCM] retry reload after 500ms');
+        loadTree({ switchToQcmIfEmpty: false });
+      }, 500);
+    },
+    [loadTree],
+  );
 
-  if (loading) {
+  // ─── Manual refresh ──────────────────────────────────
+  const handleRefresh = useCallback(() => {
+    console.log('[refresh] manual reload');
+    loadTree({ switchToQcmIfEmpty: false });
+  }, [loadTree]);
+
+  // ─── Rendering ───────────────────────────────────────
+  if (loading && !tree) {
     return (
       <div className="min-h-screen bg-brand-dark flex items-center justify-center">
         <Loader className="animate-spin text-brand-yellow" size={40} />
@@ -78,7 +111,7 @@ export default function GenealogyTreeView() {
     );
   }
 
-  if (error) {
+  if (error && !tree) {
     return (
       <div className="min-h-screen bg-brand-dark pt-24 pb-20 px-4">
         <div className="max-w-md mx-auto glass-card p-8 rounded-2xl text-center">
@@ -133,12 +166,25 @@ export default function GenealogyTreeView() {
               </select>
             )}
             {tab === 'tree' && membersCount > 0 && (
-              <button
-                onClick={() => setResetKey(k => k + 1)}
-                className="bg-white/5 hover:bg-white/10 text-white px-3 py-2 rounded-lg flex items-center gap-2 text-sm"
-              >
-                <RotateCcw size={14} /> Recentrer
-              </button>
+              <>
+                <button
+                  onClick={() => {
+                    console.log('[recenter] click');
+                    setRecenterTrigger(n => n + 1);
+                  }}
+                  className="bg-white/5 hover:bg-white/10 text-white px-3 py-2 rounded-lg flex items-center gap-2 text-sm"
+                  title="Recentrer la caméra"
+                >
+                  <RotateCcw size={14} /> Recentrer
+                </button>
+                <button
+                  onClick={handleRefresh}
+                  className="bg-white/5 hover:bg-white/10 text-white px-3 py-2 rounded-lg flex items-center gap-2 text-sm"
+                  title="Recharger"
+                >
+                  <RefreshCw size={14} />
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -156,7 +202,7 @@ export default function GenealogyTreeView() {
             onClick={() => setTab('qcm')}
             icon={<ClipboardList size={16} />}
             label="QCM"
-            highlight={membersCount === 0}
+            highlight={membersCount === 0 && tab !== 'qcm'}
           />
           <TabButton
             active={tab === 'search'}
@@ -182,11 +228,12 @@ export default function GenealogyTreeView() {
           ) : tree ? (
             <>
               <FamilyTree3D
-                key={resetKey}
+                key={treeVersion}
                 members={tree.members}
                 selectedId={selectedMember?.id}
                 onSelect={setSelectedMember}
                 height={680}
+                recenterTrigger={recenterTrigger}
               />
               <p className="text-center text-xs text-gray-500 mt-3">
                 🖱️ Clic gauche : tourner • Molette : zoomer • Clic droit : déplacer
@@ -196,7 +243,12 @@ export default function GenealogyTreeView() {
           ) : null
         )}
 
-        {tab === 'qcm' && <QcmForm onSuccess={handleQcmSuccess} />}
+        {tab === 'qcm' && (
+          <QcmForm
+            onSuccess={handleQcmSuccess}
+            familyId={selectedFamilyId ?? undefined}
+          />
+        )}
 
         {tab === 'search' && (
           <div className="glass-card rounded-2xl p-12 text-center">
