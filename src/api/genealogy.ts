@@ -79,7 +79,7 @@ export const genealogyApi = {
       })
       .then(r => r.data),
 
-  // ⭐ NOUVEAU — QCM (Phase 5.1)
+  // ⭐ QCM — accepte maintenant familyId
   qcmCurrent: () =>
     apiClient.get<QcmSubmission>(`${BASE}/qcm/current/`).then(r => r.data),
 
@@ -92,13 +92,15 @@ export const genealogyApi = {
       })
       .then(r => r.data),
 
-  qcmSubmit: (data: QcmData) =>
+  qcmSubmit: (data: QcmData, familyId?: number) =>
     apiClient
-      .post<QcmSubmitResult>(`${BASE}/qcm/submit/`, { data })
+      .post<QcmSubmitResult>(`${BASE}/qcm/submit/`, {
+        data,
+        ...(familyId ? { family_id: familyId } : {}),
+      })
       .then(r => r.data),
 };
 
-// Alias pour compat
 export const familyApi = {
   list: genealogyApi.listFamilies,
   create: genealogyApi.createFamily,

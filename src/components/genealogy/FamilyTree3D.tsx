@@ -1,7 +1,8 @@
 // src/components/genealogy/FamilyTree3D.tsx
-// ⭐ v5 : layout force-directed 3D (sans dagMode) — nœuds toujours visibles
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+// ⭐ v7 : fitDone retiré (TS6133) — fix build
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ForceGraph3D from 'react-force-graph-3d';
+import { AlertTriangle } from 'lucide-react';
 import type { FamilyMember } from '../../types/genealogy';
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
   selectedId?: number;
   onSelect: (m: FamilyMember) => void;
   height?: number;
+  recenterTrigger?: number;
 }
 
 interface GraphNode {
@@ -16,7 +18,6 @@ interface GraphNode {
   name: string;
   gender: string;
   generation: number;
-  photo?: string | null;
   val: number;
 }
 
@@ -26,13 +27,43 @@ interface GraphLink {
   type: 'parent' | 'spouse';
 }
 
+function isWebGLAvailable(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    return !!(
+      window.WebGLRenderingContext &&
+      (canvas.getContext('webgl') || canvas.getContext('experimental-webgl'))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default function FamilyTree3D({
   members,
   selectedId,
   onSelect,
   height = 640,
+  recenterTrigger = 0,
 }: Props) {
   const fgRef = useRef<any>(undefined);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(800);
+  const [webglOk] = useState<boolean>(() => isWebGLAvailable());
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.clientWidth || 800;
+      console.log('[FamilyTree3D] container width:', w);
+      setContainerWidth(w);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const graphData = useMemo(() => {
     const nodes: GraphNode[] = members.map(m => ({
@@ -40,19 +71,18 @@ export default function FamilyTree3D({
       name: `${m.first_name} ${m.last_name}`,
       gender: m.gender,
       generation: m.generation,
-      photo: m.photo,
       val: selectedId === m.id ? 12 : 7,
     }));
 
     const links: GraphLink[] = [];
     members.forEach(m => {
-      // Liens parent → enfant
       m.parent_ids.forEach(pid => {
-        links.push({ source: pid, target: m.id, type: 'parent' });
+        if (members.some(x => x.id === pid)) {
+          links.push({ source: pid, target: m.id, type: 'parent' });
+        }
       });
-      // Liens conjoint (dédupliqués : uniquement si id < sid)
       m.spouse_ids.forEach(sid => {
-        if (m.id < sid) {
+        if (m.id < sid && members.some(x => x.id === sid)) {
           links.push({ source: m.id, target: sid, type: 'spouse' });
         }
       });
@@ -61,15 +91,14 @@ export default function FamilyTree3D({
     console.log('[FamilyTree3D] graphData:', {
       nodes: nodes.length,
       links: links.length,
-      nodesList: nodes,
+      sample: nodes.slice(0, 3),
     });
 
     return { nodes, links };
   }, [members, selectedId]);
 
-  // Couleur par genre (rendu par défaut de ForceGraph3D)
   const nodeColor = useCallback(
-    (node: GraphNode) => {
+    (node: any) => {
       if (node.id === selectedId) return '#facc15';
       if (node.gender === 'M') return '#3b82f6';
       if (node.gender === 'F') return '#ec4899';
@@ -79,52 +108,97 @@ export default function FamilyTree3D({
   );
 
   const handleNodeClick = useCallback(
-    (node: GraphNode) => {
+    (node: any) => {
       const member = members.find(m => m.id === node.id);
       if (!member) return;
       onSelect(member);
 
       if (fgRef.current && node) {
-        const { x = 0, y = 0, z = 0 } = node as any;
+        const { x = 0, y = 0, z = 0 } = node;
         const distance = 120;
         const ratio = 1 + distance / Math.hypot(x, y, z || 1);
         fgRef.current.cameraPosition(
           { x: x * ratio, y: y * ratio, z: (z || 0) * ratio },
           { x, y, z },
-          1000,
+          800,
         );
       }
     },
     [members, onSelect],
   );
 
-  // Auto-zoom quand la physique se stabilise
-  const handleEngineStop = useCallback(() => {
-    if (fgRef.current) {
-      try {
-        fgRef.current.zoomToFit(600, 80);
-        console.log('[FamilyTree3D] zoomToFit done');
-      } catch (e) {
-        console.warn('[FamilyTree3D] zoomToFit failed', e);
-      }
+  const doFit = useCallback(() => {
+    if (!fgRef.current) {
+      console.warn('[FamilyTree3D] doFit: no ref');
+      return;
     }
-  }, []);
+    if (!graphData.nodes.length) {
+      console.warn('[FamilyTree3D] doFit: no nodes');
+      return;
+    }
+    try {
+      fgRef.current.zoomToFit(600, 80);
+      console.log('[FamilyTree3D] zoomToFit OK');
+    } catch (e) {
+      console.warn('[FamilyTree3D] zoomToFit failed', e);
+    }
+  }, [graphData.nodes.length]);
 
-  // Fallback : zoom après 1.5s (au cas où onEngineStop ne fire pas)
+  const handleEngineStop = useCallback(() => {
+    console.log('[FamilyTree3D] engine stopped');
+    setTimeout(doFit, 100);
+  }, [doFit]);
+
   useEffect(() => {
     if (!graphData.nodes.length) return;
-    const timer = setTimeout(() => {
-      if (fgRef.current) {
-        try {
-          fgRef.current.zoomToFit(600, 80);
-          console.log('[FamilyTree3D] fallback zoomToFit done');
-        } catch (e) {
-          console.warn('[FamilyTree3D] fallback zoomToFit failed', e);
-        }
-      }
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, [graphData]);
+    const t1 = setTimeout(doFit, 800);
+    const t2 = setTimeout(doFit, 2500);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [graphData, doFit]);
+
+  useEffect(() => {
+    if (recenterTrigger === 0) return;
+    console.log('[FamilyTree3D] recenterTrigger changed:', recenterTrigger);
+    setTimeout(doFit, 100);
+  }, [recenterTrigger, doFit]);
+
+  if (!webglOk) {
+    return (
+      <div
+        className="rounded-2xl border border-orange-500/30 bg-orange-500/5 p-6"
+        style={{ minHeight: height }}
+      >
+        <div className="flex items-center gap-2 text-orange-400 mb-4">
+          <AlertTriangle size={20} />
+          <h3 className="font-bold">WebGL indisponible</h3>
+        </div>
+        <p className="text-gray-300 text-sm mb-4">
+          Votre navigateur ne supporte pas WebGL. Voici la liste de vos membres :
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {members.map(m => (
+            <button
+              key={m.id}
+              onClick={() => onSelect(m)}
+              className="text-left bg-white/5 hover:bg-white/10 rounded-lg p-3 transition"
+            >
+              <span className="text-white font-semibold">
+                {m.first_name} {m.last_name}
+              </span>
+              {m.birth_date && (
+                <span className="text-gray-400 text-xs ml-2">
+                  ({new Date(m.birth_date).getFullYear()})
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   if (graphData.nodes.length === 0) {
     return (
@@ -139,16 +213,16 @@ export default function FamilyTree3D({
 
   return (
     <div
+      ref={containerRef}
       className="rounded-2xl overflow-hidden border border-white/10 bg-[#0a0e1a]"
       style={{ height }}
     >
       <ForceGraph3D
         ref={fgRef}
         graphData={graphData}
+        width={containerWidth}
         height={height}
-        width={undefined}
         backgroundColor="#0a0e1a"
-        // ⭐ Pas de dagMode → layout force-directed 3D
         nodeColor={nodeColor as any}
         nodeVal="val"
         nodeLabel="name"
@@ -157,8 +231,8 @@ export default function FamilyTree3D({
         linkColor={(link: any) =>
           link.type === 'spouse' ? '#ec4899' : '#3b82f6'
         }
-        linkOpacity={0.6}
-        linkWidth={1}
+        linkOpacity={0.7}
+        linkWidth={1.2}
         linkDirectionalArrowLength={3.5}
         linkDirectionalArrowRelPos={1}
         linkDirectionalParticles={0}
@@ -167,7 +241,7 @@ export default function FamilyTree3D({
         showNavInfo={false}
         enableNodeDrag={true}
         cooldownTicks={300}
-        warmupTicks={40}
+        warmupTicks={60}
         d3AlphaDecay={0.02}
         d3VelocityDecay={0.3}
       />

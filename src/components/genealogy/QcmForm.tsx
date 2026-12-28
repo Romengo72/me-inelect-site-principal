@@ -1,4 +1,5 @@
 // src/components/genealogy/QcmForm.tsx
+// ⭐ v2 : accepte familyId + submit avec family_id
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -10,6 +11,7 @@ import type { QcmData, QcmPerson, QcmSubmitResult } from '../../types/genealogy'
 
 interface Props {
   onSuccess: (result: QcmSubmitResult) => void;
+  familyId?: number;
 }
 
 const STEPS = [
@@ -19,7 +21,7 @@ const STEPS = [
   { id: 4, label: 'Arrière-grands-parents', icon: Sparkles },
 ];
 
-export default function QcmForm({ onSuccess }: Props) {
+export default function QcmForm({ onSuccess, familyId }: Props) {
   const [step, setStep] = useState(1);
   const [data, setData] = useState<QcmData>({});
   const [submitting, setSubmitting] = useState(false);
@@ -42,7 +44,7 @@ export default function QcmForm({ onSuccess }: Props) {
 
   const canNext = () => {
     if (step === 1) return !!data.self?.first_name && !!data.self?.last_name;
-    return true; // steps 2-4 optionnels
+    return true;
   };
 
   const handleSubmit = async () => {
@@ -54,10 +56,17 @@ export default function QcmForm({ onSuccess }: Props) {
     setError(null);
     setSubmitting(true);
     try {
-      const result = await genealogyApi.qcmSubmit(data);
+      console.log('[QcmForm] submit with familyId =', familyId);
+      const result = await genealogyApi.qcmSubmit(data, familyId);
+      console.log('[QcmForm] submit OK:', result);
       onSuccess(result);
     } catch (err: any) {
-      setError(err?.response?.data?.error || "Erreur lors de la génération.");
+      console.error('[QcmForm] submit error:', err);
+      setError(
+        err?.response?.data?.error ||
+        err?.response?.data?.message ||
+        "Erreur lors de la génération.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -65,7 +74,6 @@ export default function QcmForm({ onSuccess }: Props) {
 
   return (
     <div className="max-w-3xl mx-auto">
-      {/* Progression */}
       <div className="flex items-center justify-between mb-6">
         {STEPS.map((s, i) => {
           const Icon = s.icon;
@@ -133,7 +141,6 @@ export default function QcmForm({ onSuccess }: Props) {
           </motion.div>
         </AnimatePresence>
 
-        {/* Boutons navigation */}
         <div className="flex justify-between mt-8 pt-4 border-t border-white/10">
           <button
             onClick={() => setStep(s => Math.max(1, s - 1))}
@@ -177,8 +184,6 @@ export default function QcmForm({ onSuccess }: Props) {
     </div>
   );
 }
-
-// ─── Steps ──────────────────────────────────────────────
 
 function Field({
   label, value, onChange, type = 'text', placeholder, required,
