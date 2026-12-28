@@ -1,11 +1,16 @@
 // src/components/genealogy/GenealogyTreeView.tsx
-// ⭐ v4 : vue 3D + sélecteur famille + panneau détail
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Users, Loader, AlertCircle, RotateCcw } from 'lucide-react';
+import {
+  ArrowLeft, Users, Loader, AlertCircle, RotateCcw, TreePine,
+  ClipboardList, Search, Share2,
+} from 'lucide-react';
 import { apiClient } from '../../api/client';
 import FamilyTree3D from './FamilyTree3D';
-import type { FamilyMember, Family, TreeData } from '../../types/genealogy';
+import QcmForm from './QcmForm';
+import type { FamilyMember, Family, TreeData, QcmSubmitResult } from '../../types/genealogy';
+
+type Tab = 'tree' | 'qcm' | 'search' | 'sharing';
 
 export default function GenealogyTreeView() {
   const [families, setFamilies] = useState<Family[]>([]);
@@ -15,8 +20,9 @@ export default function GenealogyTreeView() {
   const [error, setError] = useState<string | null>(null);
   const [selectedMember, setSelectedMember] = useState<FamilyMember | null>(null);
   const [resetKey, setResetKey] = useState(0);
+  const [tab, setTab] = useState<Tab>('tree');
 
-  useEffect(() => {
+  const loadFamilies = useCallback(() => {
     setLoading(true);
     apiClient
       .get('/api/genealogy/families/')
@@ -35,7 +41,9 @@ export default function GenealogyTreeView() {
       });
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { loadFamilies(); }, [loadFamilies]);
+
+  const loadTree = useCallback(() => {
     if (!selectedFamilyId) return;
     setLoading(true);
     setError(null);
@@ -44,12 +52,23 @@ export default function GenealogyTreeView() {
       .then(res => {
         setTree(res.data);
         setResetKey(k => k + 1);
+        const membersCount = res.data?.members?.length ?? 0;
+        if (membersCount === 0) {
+          setTab('qcm');
+        }
       })
       .catch(err =>
         setError(err?.response?.data?.error || "Erreur de chargement de l'arbre."),
       )
       .finally(() => setLoading(false));
   }, [selectedFamilyId]);
+
+  useEffect(() => { loadTree(); }, [loadTree]);
+
+  const handleQcmSuccess = (_result: QcmSubmitResult) => {
+    loadTree();
+    setTab('tree');
+  };
 
   if (loading) {
     return (
@@ -76,6 +95,8 @@ export default function GenealogyTreeView() {
     );
   }
 
+  const membersCount = tree?.members?.length ?? 0;
+
   return (
     <div className="min-h-screen bg-brand-dark pt-24 pb-20 px-4">
       <div className="max-w-7xl mx-auto">
@@ -89,12 +110,11 @@ export default function GenealogyTreeView() {
         <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
           <div>
             <h1 className="text-3xl font-black text-white">
-              Mon Arbre Généalogique <span className="text-brand-yellow">3D</span>
+              Mon Arbre Généalogique
             </h1>
             {tree && (
               <p className="text-gray-400 mt-1 text-sm">
-                {tree.family.name} — {tree.members.length} membre
-                {tree.members.length > 1 ? 's' : ''} • Glisser pour tourner, molette pour zoomer
+                {tree.family.name} — {membersCount} membre{membersCount > 1 ? 's' : ''}
               </p>
             )}
           </div>
@@ -112,11 +132,10 @@ export default function GenealogyTreeView() {
                 ))}
               </select>
             )}
-            {tree && tree.members.length > 0 && (
+            {tab === 'tree' && membersCount > 0 && (
               <button
                 onClick={() => setResetKey(k => k + 1)}
                 className="bg-white/5 hover:bg-white/10 text-white px-3 py-2 rounded-lg flex items-center gap-2 text-sm"
-                title="Recentrer la caméra"
               >
                 <RotateCcw size={14} /> Recentrer
               </button>
@@ -124,35 +143,74 @@ export default function GenealogyTreeView() {
           </div>
         </div>
 
-        {tree && tree.members.length === 0 ? (
+        <div className="flex gap-2 mb-6 border-b border-white/10 overflow-x-auto">
+          <TabButton
+            active={tab === 'tree'}
+            onClick={() => setTab('tree')}
+            icon={<TreePine size={16} />}
+            label="Arbre 3D"
+            disabled={membersCount === 0}
+          />
+          <TabButton
+            active={tab === 'qcm'}
+            onClick={() => setTab('qcm')}
+            icon={<ClipboardList size={16} />}
+            label="QCM"
+            highlight={membersCount === 0}
+          />
+          <TabButton
+            active={tab === 'search'}
+            onClick={() => setTab('search')}
+            icon={<Search size={16} />}
+            label="Recherche IA"
+            disabled
+            hint="Phase 5.3"
+          />
+          <TabButton
+            active={tab === 'sharing'}
+            onClick={() => setTab('sharing')}
+            icon={<Share2 size={16} />}
+            label="Partage"
+            disabled
+            hint="Phase 6"
+          />
+        </div>
+
+        {tab === 'tree' && (
+          membersCount === 0 ? (
+            <EmptyTreePrompt onGoToQcm={() => setTab('qcm')} />
+          ) : tree ? (
+            <>
+              <FamilyTree3D
+                key={resetKey}
+                members={tree.members}
+                selectedId={selectedMember?.id}
+                onSelect={setSelectedMember}
+                height={680}
+              />
+              <p className="text-center text-xs text-gray-500 mt-3">
+                🖱️ Clic gauche : tourner • Molette : zoomer • Clic droit : déplacer
+                • Clic sur un nœud : détails
+              </p>
+            </>
+          ) : null
+        )}
+
+        {tab === 'qcm' && <QcmForm onSuccess={handleQcmSuccess} />}
+
+        {tab === 'search' && (
           <div className="glass-card rounded-2xl p-12 text-center">
-            <Users className="mx-auto text-gray-500 mb-4" size={48} />
-            <h3 className="text-xl font-bold text-white mb-2">Arbre vide</h3>
-            <p className="text-gray-400 mb-2">
-              Aucun membre dans cette famille.
-            </p>
-            <p className="text-gray-500 text-xs">
-              Créez un membre via l'API ou Django admin :
-              <code className="ml-1 text-brand-yellow">
-                POST /api/genealogy/members/
-              </code>
-            </p>
+            <Search className="mx-auto text-gray-500 mb-4" size={48} />
+            <p className="text-gray-400">La recherche IA arrive bientôt (Phase 5.3).</p>
           </div>
-        ) : tree ? (
-          <>
-            <FamilyTree3D
-              key={resetKey}
-              members={tree.members}
-              selectedId={selectedMember?.id}
-              onSelect={setSelectedMember}
-              height={680}
-            />
-            <p className="text-center text-xs text-gray-500 mt-3">
-              🖱️ Clic gauche : tourner • Molette : zoomer • Clic droit : déplacer
-              • Clic sur un nœud : détails
-            </p>
-          </>
-        ) : null}
+        )}
+
+        {tab === 'sharing' && (
+          <div className="glass-card rounded-2xl p-12 text-center">
+            <Share2 className="mx-auto text-gray-500 mb-4" size={48} />
+            <p className="text-gray-400">Le partage familial arrive bientôt (Phase 6).</p>
+          </div>
+        )}
       </div>
 
       {selectedMember && (
@@ -165,9 +223,63 @@ export default function GenealogyTreeView() {
   );
 }
 
+function TabButton({
+  active, onClick, icon, label, disabled, hint, highlight,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  label: string;
+  disabled?: boolean;
+  hint?: string;
+  highlight?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex items-center gap-2 px-4 py-3 border-b-2 transition whitespace-nowrap ${
+        active
+          ? 'border-brand-yellow text-brand-yellow'
+          : highlight
+          ? 'border-brand-yellow/50 text-brand-yellow animate-pulse'
+          : disabled
+          ? 'border-transparent text-gray-600 cursor-not-allowed'
+          : 'border-transparent text-gray-400 hover:text-white'
+      }`}
+      title={disabled ? `Disponible en ${hint}` : undefined}
+    >
+      {icon}
+      <span className="font-semibold text-sm">{label}</span>
+      {disabled && hint && (
+        <span className="text-[10px] uppercase tracking-wider opacity-60">
+          {hint}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function EmptyTreePrompt({ onGoToQcm }: { onGoToQcm: () => void }) {
+  return (
+    <div className="glass-card rounded-2xl p-12 text-center">
+      <Users className="mx-auto text-gray-500 mb-4" size={48} />
+      <h3 className="text-xl font-bold text-white mb-2">Arbre vide</h3>
+      <p className="text-gray-400 mb-6">
+        Répondez au questionnaire pour générer automatiquement votre arbre.
+      </p>
+      <button
+        onClick={onGoToQcm}
+        className="bg-brand-yellow hover:bg-yellow-400 text-brand-dark px-6 py-3 rounded-xl font-bold transition"
+      >
+        📋 Commencer le QCM
+      </button>
+    </div>
+  );
+}
+
 function MemberDetailPanel({
-  member,
-  onClose,
+  member, onClose,
 }: {
   member: FamilyMember;
   onClose: () => void;
@@ -208,11 +320,6 @@ function MemberDetailPanel({
           <h3 className="text-center text-xl font-black text-white">
             {member.first_name} {member.last_name}
           </h3>
-          {member.maiden_name && (
-            <p className="text-center text-sm text-gray-400">
-              née {member.maiden_name}
-            </p>
-          )}
           {member.birth_date && (
             <p className="text-gray-300 text-sm">
               <span className="text-gray-500">Naissance :</span>{' '}
@@ -220,18 +327,9 @@ function MemberDetailPanel({
               {member.birth_place && ` à ${member.birth_place}`}
             </p>
           )}
-          {member.death_date && (
-            <p className="text-gray-300 text-sm">
-              <span className="text-gray-500">Décès :</span>{' '}
-              {new Date(member.death_date).toLocaleDateString('fr-FR')}
-              {member.death_place && ` à ${member.death_place}`}
-            </p>
-          )}
           {member.biography && (
             <div>
-              <p className="text-xs text-gray-500 uppercase font-bold mb-1">
-                Biographie
-              </p>
+              <p className="text-xs text-gray-500 uppercase font-bold mb-1">Biographie</p>
               <p className="text-gray-300 text-sm">{member.biography}</p>
             </div>
           )}
