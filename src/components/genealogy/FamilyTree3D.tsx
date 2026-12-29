@@ -1,5 +1,5 @@
 // src/components/genealogy/FamilyTree3D.tsx
-// ⭐ v10 : caméra optimisée + labels lisibles + schéma futuriste néon
+// ⭐ v11 : sizeAttenuation:false → labels taille écran constante (60px, toujours lisibles)
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // @ts-ignore
 import * as THREE from 'three';
@@ -35,21 +35,19 @@ interface GraphLink {
   type: 'parent' | 'spouse';
 }
 
-// ─── Layout pyramide ────────────────────────────────────────
-const V_SPACING = 240;              // écart vertical entre générations
-const H_SPACING_BASE = 220;         // écart horizontal minimum
-const H_SPACING_GROWTH = 120;       // croissance par génération
+const V_SPACING = 240;
+const H_SPACING_BASE = 220;
+const H_SPACING_GROWTH = 120;
 
-// ─── Palette futuriste (par génération) ─────────────────────
 function getGenerationColor(generation: number): string {
   const palette = [
-    '#fbbf24',   // gen 0 : or (racine)
-    '#22d3ee',   // gen 1 : cyan
-    '#e879f9',   // gen 2 : magenta
-    '#34d399',   // gen 3 : vert néon
-    '#a78bfa',   // gen 4 : violet
-    '#f472b6',   // gen 5 : rose
-    '#60a5fa',   // gen 6+ : bleu ciel
+    '#fbbf24',
+    '#22d3ee',
+    '#e879f9',
+    '#34d399',
+    '#a78bfa',
+    '#f472b6',
+    '#60a5fa',
   ];
   return palette[Math.min(generation, palette.length - 1)];
 }
@@ -66,15 +64,16 @@ function isWebGLAvailable(): boolean {
   }
 }
 
-// ⭐ Sprite texte grande taille + bordure lumineuse
-function createLabelSprite(text: string, heightWorldUnits: number = 11): any {
+// ⭐ Label en taille ÉCRAN CONSTANTE via sizeAttenuation:false
+// screenFraction = 0.09 → 9% de la hauteur d'écran (~60px sur 680px)
+function createLabelSprite(text: string, screenFraction: number = 0.09): any {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  const fontSize = 56;
+  const fontSize = 64;
   const lineHeight = fontSize * 1.15;
-  const padding = 24;
+  const padding = 22;
 
   ctx.font = `bold ${fontSize}px Inter, Arial, sans-serif`;
   const lines = text.split('\n');
@@ -83,15 +82,16 @@ function createLabelSprite(text: string, heightWorldUnits: number = 11): any {
   canvas.width = Math.ceil(maxWidth + padding * 2);
   canvas.height = Math.ceil(lines.length * lineHeight + padding * 2);
 
-  // Fond sombre avec bordure lumineuse cyan
-  ctx.fillStyle = 'rgba(10, 14, 26, 0.9)';
+  // Fond opaque sombre
+  ctx.fillStyle = 'rgba(10, 14, 26, 0.95)';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.strokeStyle = 'rgba(34, 211, 238, 0.6)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+  // Bordure cyan néon
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.9)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
 
-  // Texte
+  // Texte blanc
   ctx.fillStyle = '#ffffff';
   ctx.font = `bold ${fontSize}px Inter, Arial, sans-serif`;
   ctx.textAlign = 'center';
@@ -105,14 +105,21 @@ function createLabelSprite(text: string, heightWorldUnits: number = 11): any {
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
 
+  // ⭐ LA clé : sizeAttenuation:false → taille écran constante
   const material = new THREE.SpriteMaterial({
     map: texture,
     transparent: true,
-    depthTest: false, // ⭐ toujours au-dessus des sphères
+    depthTest: false,      // toujours au-dessus des sphères
+    depthWrite: false,
+    sizeAttenuation: false,
   });
+
   const sprite = new THREE.Sprite(material);
   const aspect = canvas.width / canvas.height;
-  sprite.scale.set(heightWorldUnits * aspect, heightWorldUnits, 1);
+  // Avec sizeAttenuation:false, scale = fraction de la hauteur viewport
+  sprite.scale.set(screenFraction * aspect, screenFraction, 1);
+  sprite.renderOrder = 999;  // rendu en dernier (au-dessus)
+
   return sprite;
 }
 
@@ -206,7 +213,6 @@ export default function FamilyTree3D({
     hasFitRef.current = false;
   }, [graphData]);
 
-  // ─── Rendu des nœuds (futuriste néon + photo + label) ──────
   const nodeThreeObject = useCallback(
     (node: GraphNode) => {
       const group = new THREE.Group();
@@ -216,19 +222,18 @@ export default function FamilyTree3D({
         node.gender === 'M' ? '#3b82f6' :
         node.gender === 'F' ? '#ec4899' : '#8b5cf6';
 
-      const radius = isSelected ? 12 : 9;
+      const radius = isSelected ? 11 : 8;
 
-      // ─── Sphère centrale (photo ou couleur) ───────────────
+      // Sphère
       const material = new THREE.MeshBasicMaterial({
         color: node.photo ? '#ffffff' : genColor,
       });
       const sphere = new THREE.Mesh(
-        new THREE.SphereGeometry(radius, 32, 32),
+        new THREE.SphereGeometry(radius, 24, 24),
         material,
       );
       group.add(sphere);
 
-      // Photo (si uploadée)
       if (node.photo) {
         const cached = textureCache.current.get(node.photo);
         if (cached) {
@@ -253,46 +258,31 @@ export default function FamilyTree3D({
         }
       }
 
-      // ─── Halo lumineux (effet néon) ────────────────────────
-      const haloSize = isSelected ? radius + 4 : radius + 2.5;
-      const haloColor = isSelected ? '#facc15' : genColor;
+      // Halo néon
       const halo = new THREE.Mesh(
-        new THREE.SphereGeometry(haloSize, 24, 24),
+        new THREE.SphereGeometry(radius + 2.5, 20, 20),
         new THREE.MeshBasicMaterial({
-          color: haloColor,
+          color: isSelected ? '#facc15' : genColor,
           transparent: true,
           opacity: isSelected ? 0.35 : 0.18,
         }),
       );
       group.add(halo);
 
-      // Halo externe pour sélection (pulsation visuelle)
-      if (isSelected) {
-        const pulseHalo = new THREE.Mesh(
-          new THREE.SphereGeometry(radius + 7, 24, 24),
-          new THREE.MeshBasicMaterial({
-            color: '#facc15',
-            transparent: true,
-            opacity: 0.15,
-          }),
-        );
-        group.add(pulseHalo);
-      }
-
-      // ─── Ring (anneau fin coloré) ──────────────────────────
+      // Anneau genre
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(radius + 0.5, radius + 1.5, 32),
+        new THREE.RingGeometry(radius + 0.6, radius + 1.6, 24),
         new THREE.MeshBasicMaterial({
           color: genderColor,
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: 0.8,
+          opacity: 0.85,
         }),
       );
       ring.rotation.x = Math.PI / 2;
       group.add(ring);
 
-      // ─── Label (nom + années) ──────────────────────────────
+      // ⭐ Label — taille écran constante
       const lifespan =
         node.birthYear !== null && node.birthYear !== undefined
           ? node.deathYear
@@ -300,9 +290,11 @@ export default function FamilyTree3D({
             : `${node.birthYear}`
           : '';
       const labelText = lifespan ? `${node.name}\n${lifespan}` : node.name;
-      const label = createLabelSprite(labelText, 11);
+      const label = createLabelSprite(labelText, 0.09);
       if (label) {
-        label.position.y = -radius - 14;
+        // Position en unités monde — 40 unités sous la sphère
+        // (à distance caméra ~800, ça = ~40px sur écran)
+        label.position.y = -(radius + 40);
         group.add(label);
       }
 
@@ -319,7 +311,6 @@ export default function FamilyTree3D({
     [members, onSelect],
   );
 
-  // ─── Vue caméra optimisée (marges + FOV adaptatif) ─────────
   const resetToPyramidView = useCallback(() => {
     if (!fgRef.current || !graphData.nodes.length) return;
     const width = containerRef.current?.clientWidth || containerWidth;
@@ -347,26 +338,23 @@ export default function FamilyTree3D({
       const pyramidWidth = Math.max(maxX - minX, 200);
       const pyramidHeight = Math.max(maxY - minY, 200);
 
-      // ⭐ Marges généreuses : +60% en width, +50% en height (pour labels)
-      const paddedWidth = pyramidWidth * 1.3 + 300;
+      const paddedWidth = pyramidWidth * 1.6 + 300;
       const paddedHeight = pyramidHeight * 1.5 + 300;
 
       const fov = 45;
       const tanHalfFov = Math.tan((fov * Math.PI / 180) / 2);
       const aspect = width / height;
 
-      // Distance nécessaire pour que la pyramide + labels tiennent
       const distH = paddedHeight / (2 * tanHalfFov);
       const distW = paddedWidth / (2 * tanHalfFov * aspect);
       const distance = Math.max(distH, distW, 500);
 
-      // ⭐ Translation douce, vue frontale avec léger plongeon
       fgRef.current.cameraPosition(
         { x: centerX, y: centerY + pyramidHeight * 0.1, z: distance },
         { x: centerX, y: centerY, z: 0 },
         1200,
       );
-      console.log(`[FamilyTree3D] camera set (dist=${distance.toFixed(0)}, w=${paddedWidth.toFixed(0)}, h=${paddedHeight.toFixed(0)})`);
+      console.log(`[FamilyTree3D] camera dist=${distance.toFixed(0)}`);
     } catch (e) {
       console.warn('[FamilyTree3D] resetToPyramidView failed', e);
       try { fgRef.current.zoomToFit(600, 150); } catch {}
@@ -391,7 +379,6 @@ export default function FamilyTree3D({
     setTimeout(resetToPyramidView, 100);
   }, [recenterTrigger, resetToPyramidView]);
 
-  // ─── Fallbacks ─────────────────────────────────────────────
   if (!webglOk) {
     return (
       <div
@@ -446,10 +433,10 @@ export default function FamilyTree3D({
         nodeThreeObjectExtend={false}
         linkColor={(link: any) =>
           link.type === 'spouse'
-            ? 'rgba(236, 72, 153, 0.8)'   // rose néon conjoints
-            : 'rgba(34, 211, 238, 0.7)'   // cyan néon parents
+            ? 'rgba(236, 72, 153, 0.85)'
+            : 'rgba(34, 211, 238, 0.75)'
         }
-        linkOpacity={0.85}
+        linkOpacity={0.9}
         linkWidth={1.8}
         linkDirectionalArrowLength={5}
         linkDirectionalArrowRelPos={1}
