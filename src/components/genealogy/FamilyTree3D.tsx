@@ -1,10 +1,10 @@
 // src/components/genealogy/FamilyTree3D.tsx
-// ⭐ v11 : sizeAttenuation:false → labels taille écran constante (60px, toujours lisibles)
+// ⭐ v14 : v13 + légende overlay (toggle-able)
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // @ts-ignore
 import * as THREE from 'three';
 import ForceGraph3D from 'react-force-graph-3d';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, HelpCircle, X } from 'lucide-react';
 import type { FamilyMember } from '../../types/genealogy';
 
 interface Props {
@@ -18,8 +18,11 @@ interface Props {
 interface GraphNode {
   id: number;
   name: string;
+  first_name: string;
+  last_name: string;
   gender: string;
   generation: number;
+  actualGeneration: number;
   photo?: string | null;
   birthYear?: number | null;
   deathYear?: number | null;
@@ -35,21 +38,24 @@ interface GraphLink {
   type: 'parent' | 'spouse';
 }
 
-const V_SPACING = 240;
-const H_SPACING_BASE = 220;
-const H_SPACING_GROWTH = 120;
+const V_SPACING = 450;
+const H_SPACING_BASE = 620;
+const H_SPACING_GROWTH = 180;
+const CARD_W = 440;
+const CARD_H = 220;
+
+const GEN_PALETTE = [
+  { color: '#fbbf24', label: 'G0 · racine' },
+  { color: '#22d3ee', label: 'G1' },
+  { color: '#e879f9', label: 'G2' },
+  { color: '#34d399', label: 'G3' },
+  { color: '#a78bfa', label: 'G4' },
+  { color: '#f472b6', label: 'G5' },
+  { color: '#60a5fa', label: 'G6+' },
+];
 
 function getGenerationColor(generation: number): string {
-  const palette = [
-    '#fbbf24',
-    '#22d3ee',
-    '#e879f9',
-    '#34d399',
-    '#a78bfa',
-    '#f472b6',
-    '#60a5fa',
-  ];
-  return palette[Math.min(generation, palette.length - 1)];
+  return GEN_PALETTE[Math.min(generation, GEN_PALETTE.length - 1)].color;
 }
 
 function isWebGLAvailable(): boolean {
@@ -64,63 +70,256 @@ function isWebGLAvailable(): boolean {
   }
 }
 
-// ⭐ Label en taille ÉCRAN CONSTANTE via sizeAttenuation:false
-// screenFraction = 0.09 → 9% de la hauteur d'écran (~60px sur 680px)
-function createLabelSprite(text: string, screenFraction: number = 0.09): any {
+function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function createMemberCard(
+  node: GraphNode,
+  isSelected: boolean,
+  photoCache: Map<string, HTMLImageElement>,
+): THREE.Sprite {
   const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
 
-  const fontSize = 64;
-  const lineHeight = fontSize * 1.15;
-  const padding = 22;
+  const genColor = getGenerationColor(node.generation);
+  const genderColor =
+    node.gender === 'M' ? '#3b82f6' :
+    node.gender === 'F' ? '#ec4899' : '#8b5cf6';
 
-  ctx.font = `bold ${fontSize}px Inter, Arial, sans-serif`;
-  const lines = text.split('\n');
-  const maxWidth = Math.max(...lines.map(l => ctx.measureText(l).width));
+  function drawCard(img?: HTMLImageElement) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  canvas.width = Math.ceil(maxWidth + padding * 2);
-  canvas.height = Math.ceil(lines.length * lineHeight + padding * 2);
+    ctx.fillStyle = 'rgba(10, 14, 26, 0.96)';
+    roundedRect(ctx, 2, 2, canvas.width - 4, canvas.height - 4, 20);
+    ctx.fill();
 
-  // Fond opaque sombre
-  ctx.fillStyle = 'rgba(10, 14, 26, 0.95)';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = isSelected ? '#facc15' : genColor;
+    ctx.lineWidth = isSelected ? 8 : 4;
+    roundedRect(ctx, 2, 2, canvas.width - 4, canvas.height - 4, 20);
+    ctx.stroke();
 
-  // Bordure cyan néon
-  ctx.strokeStyle = 'rgba(34, 211, 238, 0.9)';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
+    const photoCX = 84, photoCY = 128, photoR = 62;
+    if (img) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(photoCX, photoCY, photoR, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      const imgAspect = img.width / img.height;
+      let drawW = photoR * 2, drawH = photoR * 2;
+      let drawX = photoCX - photoR, drawY = photoCY - photoR;
+      if (imgAspect > 1) {
+        drawW = photoR * 2 * imgAspect;
+        drawX = photoCX - drawW / 2;
+      } else {
+        drawH = photoR * 2 / imgAspect;
+        drawY = photoCY - drawH / 2;
+      }
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = genColor + '40';
+      ctx.beginPath();
+      ctx.arc(photoCX, photoCY, photoR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 56px Inter, Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const initials = ((node.first_name?.[0] || '?') + (node.last_name?.[0] || '')).toUpperCase();
+      ctx.fillText(initials, photoCX, photoCY);
+    }
 
-  // Texte blanc
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `bold ${fontSize}px Inter, Arial, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  lines.forEach((line, i) => {
-    ctx.fillText(line, canvas.width / 2, padding + lineHeight * i + lineHeight / 2);
-  });
+    ctx.strokeStyle = genderColor;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(photoCX, photoCY, photoR + 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 42px Inter, Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(node.first_name || '', 176, 42);
+    ctx.fillText(node.last_name || '', 176, 88);
+
+    if (node.birthYear !== null && node.birthYear !== undefined) {
+      const lifespan = node.deathYear
+        ? `${node.birthYear} – ${node.deathYear}`
+        : `né(e) ${node.birthYear}`;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '24px Inter, Arial, sans-serif';
+      ctx.fillText(lifespan, 176, 142);
+    }
+
+    ctx.fillStyle = genColor;
+    ctx.font = 'bold 20px Inter, Arial, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    const badgeText =
+      node.generation !== node.actualGeneration
+        ? `G${node.generation} (alliance)`
+        : `G${node.generation}`;
+    ctx.fillText(badgeText, canvas.width - 16, canvas.height - 12);
+  }
+
+  drawCard();
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.needsUpdate = true;
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
 
-  // ⭐ LA clé : sizeAttenuation:false → taille écran constante
+  if (node.photo) {
+    const cached = photoCache.get(node.photo);
+    if (cached) {
+      drawCard(cached);
+      texture.needsUpdate = true;
+    } else {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        photoCache.set(node.photo!, img);
+        drawCard(img);
+        texture.needsUpdate = true;
+      };
+      img.onerror = () => {
+        console.warn('[FamilyTree3D] photo load failed:', node.photo);
+      };
+      img.src = node.photo;
+    }
+  }
+
   const material = new THREE.SpriteMaterial({
     map: texture,
     transparent: true,
-    depthTest: false,      // toujours au-dessus des sphères
+    depthTest: false,
     depthWrite: false,
-    sizeAttenuation: false,
   });
 
   const sprite = new THREE.Sprite(material);
-  const aspect = canvas.width / canvas.height;
-  // Avec sizeAttenuation:false, scale = fraction de la hauteur viewport
-  sprite.scale.set(screenFraction * aspect, screenFraction, 1);
-  sprite.renderOrder = 999;  // rendu en dernier (au-dessus)
-
+  sprite.scale.set(CARD_W, CARD_H, 1);
+  sprite.renderOrder = 999;
   return sprite;
+}
+
+// ⭐ LÉGENDE overlay (toggle-able)
+function Legend({ onClose }: { onClose: () => void }) {
+  return (
+    <div
+      className="absolute top-4 right-4 z-20 bg-[#0a0e1a]/95 backdrop-blur-sm border border-cyan-500/40 rounded-xl shadow-2xl text-xs text-gray-200 max-w-[280px]"
+      onClick={e => e.stopPropagation()}
+    >
+      <div className="flex items-center justify-between px-3 py-2 border-b border-cyan-500/30">
+        <div className="flex items-center gap-2 font-bold text-cyan-300">
+          <HelpCircle size={14} /> LÉGENDE
+        </div>
+        <button
+          onClick={onClose}
+          className="text-gray-400 hover:text-white transition"
+          title="Fermer"
+        >
+          <X size={14} />
+        </button>
+      </div>
+
+      <div className="p-3 space-y-3">
+        {/* GÉNÉRATIONS */}
+        <div>
+          <div className="text-[10px] font-bold uppercase text-gray-400 mb-1.5 tracking-wider">
+            Générations (bordure carte)
+          </div>
+          <div className="space-y-1">
+            {GEN_PALETTE.map((g, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span
+                  className="w-3 h-3 rounded-sm border-2 flex-shrink-0"
+                  style={{ borderColor: g.color, backgroundColor: g.color + '40' }}
+                />
+                <span>{g.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* GENRES */}
+        <div>
+          <div className="text-[10px] font-bold uppercase text-gray-400 mb-1.5 tracking-wider">
+            Genres (anneau photo)
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full border-2 flex-shrink-0" style={{ borderColor: '#3b82f6' }} />
+              <span>Homme</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full border-2 flex-shrink-0" style={{ borderColor: '#ec4899' }} />
+              <span>Femme</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full border-2 flex-shrink-0" style={{ borderColor: '#8b5cf6' }} />
+              <span>Autre</span>
+            </div>
+          </div>
+        </div>
+
+        {/* LIENS */}
+        <div>
+          <div className="text-[10px] font-bold uppercase text-gray-400 mb-1.5 tracking-wider">
+            Liens
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-cyan-400 font-bold">──▶</span>
+              <span>Parent → Enfant</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-pink-400 font-bold">◄─►</span>
+              <span>Conjoint(e)s</span>
+            </div>
+          </div>
+        </div>
+
+        {/* CARTE */}
+        <div>
+          <div className="text-[10px] font-bold uppercase text-gray-400 mb-1.5 tracking-wider">
+            Carte membre
+          </div>
+          <ul className="space-y-1 text-[11px] text-gray-300">
+            <li>📷 Photo (ou initiales)</li>
+            <li>👤 Prénom · Nom</li>
+            <li>📅 Né(e) XXXX ou XXXX – YYYY</li>
+            <li>
+              <span className="text-amber-300 font-bold">Gx</span> : génération
+            </li>
+            <li>
+              <span className="text-amber-300 font-bold">Gx (alliance)</span> : conjoint(e)
+              sans filiation directe → aligné(e) sur la génération du conjoint
+            </li>
+          </ul>
+        </div>
+
+        {/* INTERACTION */}
+        <div className="pt-2 border-t border-white/10 text-[10px] text-gray-500">
+          🖱️ Glisser : tourner · Molette : zoom · Clic droit : déplacer ·
+          Clic carte : détails
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function FamilyTree3D({
@@ -133,9 +332,10 @@ export default function FamilyTree3D({
   const fgRef = useRef<any>(undefined);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hasFitRef = useRef(false);
-  const textureCache = useRef<Map<string, any>>(new Map());
+  const photoCache = useRef<Map<string, HTMLImageElement>>(new Map());
   const [containerWidth, setContainerWidth] = useState<number>(800);
   const [webglOk] = useState<boolean>(() => isWebGLAvailable());
+  const [showLegend, setShowLegend] = useState<boolean>(true);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -148,11 +348,43 @@ export default function FamilyTree3D({
   }, []);
 
   const graphData = useMemo(() => {
+    const effectiveGen = new Map<number, number>();
+    members.forEach(m => effectiveGen.set(m.id, m.generation ?? 0));
+
+    let changed = true;
+    let iterations = 0;
+    const maxIter = members.length + 2;
+    while (changed && iterations < maxIter) {
+      changed = false;
+      iterations++;
+      members.forEach(m => {
+        m.spouse_ids.forEach(sid => {
+          if (!members.some(x => x.id === sid)) return;
+          const myGen = effectiveGen.get(m.id) ?? 0;
+          const spGen = effectiveGen.get(sid) ?? 0;
+          const maxGen = Math.max(myGen, spGen);
+          if (myGen < maxGen) { effectiveGen.set(m.id, maxGen); changed = true; }
+          if (spGen < maxGen) { effectiveGen.set(sid, maxGen); changed = true; }
+        });
+      });
+    }
+
+    members.forEach(m => {
+      const actual = m.generation ?? 0;
+      const eff = effectiveGen.get(m.id) ?? 0;
+      if (actual !== eff) {
+        console.log(`[FamilyTree3D] ${m.first_name} ${m.last_name}: actual=G${actual} → effective=G${eff} (alliance)`);
+      }
+    });
+
     const nodes: GraphNode[] = members.map(m => ({
       id: m.id,
       name: `${m.first_name} ${m.last_name}`,
+      first_name: m.first_name,
+      last_name: m.last_name,
       gender: m.gender,
-      generation: m.generation ?? 0,
+      generation: effectiveGen.get(m.id) ?? (m.generation ?? 0),
+      actualGeneration: m.generation ?? 0,
       photo: m.photo,
       birthYear: m.birth_date ? new Date(m.birth_date).getFullYear() : null,
       deathYear: m.death_date ? new Date(m.death_date).getFullYear() : null,
@@ -161,17 +393,28 @@ export default function FamilyTree3D({
 
     const byGen: Record<number, FamilyMember[]> = {};
     members.forEach(m => {
-      const g = m.generation ?? 0;
+      const g = effectiveGen.get(m.id) ?? (m.generation ?? 0);
       if (!byGen[g]) byGen[g] = [];
       byGen[g].push(m);
     });
 
+    const groupKey = (m: FamilyMember) => {
+      const allParentIds = [
+        ...m.parent_ids,
+        ...m.spouse_ids.flatMap(sid => {
+          const sp = members.find(x => x.id === sid);
+          return sp?.parent_ids ?? [];
+        }),
+      ];
+      return allParentIds.length ? Math.min(...allParentIds) : 999999;
+    };
+
     Object.keys(byGen).forEach((gKey: string) => {
       const list = byGen[parseInt(gKey, 10)];
       list.sort((a, b) => {
-        const pa = a.parent_ids.length ? Math.min(...a.parent_ids) : 999999;
-        const pb = b.parent_ids.length ? Math.min(...b.parent_ids) : 999999;
-        if (pa !== pb) return pa - pb;
+        const ka = groupKey(a);
+        const kb = groupKey(b);
+        if (ka !== kb) return ka - kb;
         return a.id - b.id;
       });
     });
@@ -215,90 +458,7 @@ export default function FamilyTree3D({
 
   const nodeThreeObject = useCallback(
     (node: GraphNode) => {
-      const group = new THREE.Group();
-      const isSelected = node.id === selectedId;
-      const genColor = getGenerationColor(node.generation);
-      const genderColor =
-        node.gender === 'M' ? '#3b82f6' :
-        node.gender === 'F' ? '#ec4899' : '#8b5cf6';
-
-      const radius = isSelected ? 11 : 8;
-
-      // Sphère
-      const material = new THREE.MeshBasicMaterial({
-        color: node.photo ? '#ffffff' : genColor,
-      });
-      const sphere = new THREE.Mesh(
-        new THREE.SphereGeometry(radius, 24, 24),
-        material,
-      );
-      group.add(sphere);
-
-      if (node.photo) {
-        const cached = textureCache.current.get(node.photo);
-        if (cached) {
-          material.map = cached;
-          material.needsUpdate = true;
-        } else {
-          const loader = new THREE.TextureLoader();
-          loader.crossOrigin = 'anonymous';
-          loader.load(
-            node.photo,
-            (texture: any) => {
-              textureCache.current.set(node.photo!, texture);
-              material.map = texture;
-              material.needsUpdate = true;
-            },
-            undefined,
-            () => {
-              material.color.set(genColor);
-              material.needsUpdate = true;
-            },
-          );
-        }
-      }
-
-      // Halo néon
-      const halo = new THREE.Mesh(
-        new THREE.SphereGeometry(radius + 2.5, 20, 20),
-        new THREE.MeshBasicMaterial({
-          color: isSelected ? '#facc15' : genColor,
-          transparent: true,
-          opacity: isSelected ? 0.35 : 0.18,
-        }),
-      );
-      group.add(halo);
-
-      // Anneau genre
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(radius + 0.6, radius + 1.6, 24),
-        new THREE.MeshBasicMaterial({
-          color: genderColor,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.85,
-        }),
-      );
-      ring.rotation.x = Math.PI / 2;
-      group.add(ring);
-
-      // ⭐ Label — taille écran constante
-      const lifespan =
-        node.birthYear !== null && node.birthYear !== undefined
-          ? node.deathYear
-            ? `${node.birthYear}–${node.deathYear}`
-            : `${node.birthYear}`
-          : '';
-      const labelText = lifespan ? `${node.name}\n${lifespan}` : node.name;
-      const label = createLabelSprite(labelText, 0.09);
-      if (label) {
-        // Position en unités monde — 40 unités sous la sphère
-        // (à distance caméra ~800, ça = ~40px sur écran)
-        label.position.y = -(radius + 40);
-        group.add(label);
-      }
-
-      return group;
+      return createMemberCard(node, node.id === selectedId, photoCache.current);
     },
     [selectedId],
   );
@@ -329,17 +489,14 @@ export default function FamilyTree3D({
         }
       });
       if (!isFinite(minX) || !isFinite(minY)) {
-        fgRef.current.zoomToFit(600, 150);
+        fgRef.current.zoomToFit(600, 200);
         return;
       }
 
       const centerX = (minX + maxX) / 2;
       const centerY = (minY + maxY) / 2;
-      const pyramidWidth = Math.max(maxX - minX, 200);
-      const pyramidHeight = Math.max(maxY - minY, 200);
-
-      const paddedWidth = pyramidWidth * 1.6 + 300;
-      const paddedHeight = pyramidHeight * 1.5 + 300;
+      const paddedWidth = (maxX - minX) + CARD_W + 400;
+      const paddedHeight = (maxY - minY) + CARD_H + 300;
 
       const fov = 45;
       const tanHalfFov = Math.tan((fov * Math.PI / 180) / 2);
@@ -347,17 +504,17 @@ export default function FamilyTree3D({
 
       const distH = paddedHeight / (2 * tanHalfFov);
       const distW = paddedWidth / (2 * tanHalfFov * aspect);
-      const distance = Math.max(distH, distW, 500);
+      const distance = Math.max(distH, distW, 600);
 
       fgRef.current.cameraPosition(
-        { x: centerX, y: centerY + pyramidHeight * 0.1, z: distance },
+        { x: centerX, y: centerY + (maxY - minY) * 0.1, z: distance },
         { x: centerX, y: centerY, z: 0 },
         1200,
       );
       console.log(`[FamilyTree3D] camera dist=${distance.toFixed(0)}`);
     } catch (e) {
       console.warn('[FamilyTree3D] resetToPyramidView failed', e);
-      try { fgRef.current.zoomToFit(600, 150); } catch {}
+      try { fgRef.current.zoomToFit(600, 200); } catch {}
     }
   }, [graphData, containerWidth, height]);
 
@@ -375,30 +532,20 @@ export default function FamilyTree3D({
 
   useEffect(() => {
     if (recenterTrigger === 0) return;
-    console.log('[FamilyTree3D] recenterTrigger:', recenterTrigger);
     setTimeout(resetToPyramidView, 100);
   }, [recenterTrigger, resetToPyramidView]);
 
   if (!webglOk) {
     return (
-      <div
-        className="rounded-2xl border border-orange-500/30 bg-orange-500/5 p-6"
-        style={{ minHeight: height }}
-      >
+      <div className="rounded-2xl border border-orange-500/30 bg-orange-500/5 p-6" style={{ minHeight: height }}>
         <div className="flex items-center gap-2 text-orange-400 mb-4">
           <AlertTriangle size={20} />
           <h3 className="font-bold">WebGL indisponible</h3>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {members.map(m => (
-            <button
-              key={m.id}
-              onClick={() => onSelect(m)}
-              className="text-left bg-white/5 hover:bg-white/10 rounded-lg p-3 transition"
-            >
-              <span className="text-white font-semibold">
-                {m.first_name} {m.last_name}
-              </span>
+            <button key={m.id} onClick={() => onSelect(m)} className="text-left bg-white/5 hover:bg-white/10 rounded-lg p-3 transition">
+              <span className="text-white font-semibold">{m.first_name} {m.last_name}</span>
             </button>
           ))}
         </div>
@@ -408,10 +555,7 @@ export default function FamilyTree3D({
 
   if (graphData.nodes.length === 0) {
     return (
-      <div
-        className="rounded-2xl border border-white/10 bg-[#0a0e1a] flex items-center justify-center"
-        style={{ height }}
-      >
+      <div className="rounded-2xl border border-white/10 bg-[#0a0e1a] flex items-center justify-center" style={{ height }}>
         <p className="text-gray-500">Aucun membre à afficher</p>
       </div>
     );
@@ -420,7 +564,7 @@ export default function FamilyTree3D({
   return (
     <div
       ref={containerRef}
-      className="rounded-2xl overflow-hidden border border-cyan-500/20 bg-gradient-to-b from-[#0a0e1a] via-[#0d1424] to-[#0a0e1a]"
+      className="relative rounded-2xl overflow-hidden border border-cyan-500/20 bg-gradient-to-b from-[#0a0e1a] via-[#0d1424] to-[#0a0e1a]"
       style={{ height }}
     >
       <ForceGraph3D
@@ -433,14 +577,14 @@ export default function FamilyTree3D({
         nodeThreeObjectExtend={false}
         linkColor={(link: any) =>
           link.type === 'spouse'
-            ? 'rgba(236, 72, 153, 0.85)'
-            : 'rgba(34, 211, 238, 0.75)'
+            ? 'rgba(236, 72, 153, 0.9)'
+            : 'rgba(34, 211, 238, 0.85)'
         }
         linkOpacity={0.9}
-        linkWidth={1.8}
-        linkDirectionalArrowLength={5}
+        linkWidth={2.2}
+        linkDirectionalArrowLength={6}
         linkDirectionalArrowRelPos={1}
-        linkDirectionalParticles={3}
+        linkDirectionalParticles={2}
         linkDirectionalParticleWidth={3}
         linkDirectionalParticleSpeed={0.008}
         linkDirectionalParticleColor={(link: any) =>
@@ -454,6 +598,20 @@ export default function FamilyTree3D({
         d3AlphaDecay={0.02}
         d3VelocityDecay={0.3}
       />
+
+      {/* ⭐ LÉGENDE overlay */}
+      {showLegend && <Legend onClose={() => setShowLegend(false)} />}
+
+      {/* Bouton "?" pour rouvrir la légende */}
+      {!showLegend && (
+        <button
+          onClick={() => setShowLegend(true)}
+          className="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-cyan-500/20 hover:bg-cyan-500/40 border border-cyan-500/50 text-cyan-300 flex items-center justify-center transition shadow-lg"
+          title="Afficher la légende"
+        >
+          <HelpCircle size={18} />
+        </button>
+      )}
     </div>
   );
 }
