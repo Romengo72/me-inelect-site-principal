@@ -348,7 +348,7 @@ export default function FamilyTree3D({
       const pyramidHeight = Math.max(maxY - minY, 200);
 
       // ⭐ Marges généreuses : +60% en width, +50% en height (pour labels)
-      const paddedWidth = pyramidWidth * 1.6 + 300;
+      const paddedWidth = pyramidWidth * 1.3 + 300;
       const paddedHeight = pyramidHeight * 1.5 + 300;
 
       const fov = 45;
