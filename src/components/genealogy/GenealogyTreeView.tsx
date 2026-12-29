@@ -1,14 +1,16 @@
 // src/components/genealogy/GenealogyTreeView.tsx
-// ⭐ v6 : recenterTrigger + QCM reload robuste + logs
+// ⭐ v9 : bouton Modifier + Fusionner (SANS Supprimer) + MemberFormModal avec relations
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft, Users, Loader, AlertCircle, RotateCcw, TreePine,
-  ClipboardList, Search, Share2, RefreshCw,
+  ClipboardList, Search, Share2, RefreshCw, Pencil, GitMerge,
 } from 'lucide-react';
 import { apiClient } from '../../api/client';
 import FamilyTree3D from './FamilyTree3D';
 import QcmForm from './QcmForm';
+import MemberFormModal from './MemberFormModal';
+import MergeModal from './MergeModal';
 import type { FamilyMember, Family, TreeData, QcmSubmitResult } from '../../types/genealogy';
 
 type Tab = 'tree' | 'qcm' | 'search' | 'sharing';
@@ -23,21 +25,18 @@ export default function GenealogyTreeView() {
   const [recenterTrigger, setRecenterTrigger] = useState(0);
   const [treeVersion, setTreeVersion] = useState(0);
   const [tab, setTab] = useState<Tab>('tree');
+  const [editOpen, setEditOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
 
-  // ─── Charger familles ────────────────────────────────
   const loadFamilies = useCallback(() => {
     setLoading(true);
     apiClient
       .get('/api/genealogy/families/')
       .then(res => {
         const list: Family[] = res.data || [];
-        console.log('[GenealogyTreeView] families:', list.map(f => ({ id: f.id, name: f.name, members: f.member_count })));
         setFamilies(list);
-        if (list.length > 0) {
-          setSelectedFamilyId(list[0].id);
-        } else {
-          setLoading(false);
-        }
+        if (list.length > 0) setSelectedFamilyId(list[0].id);
+        else setLoading(false);
       })
       .catch(err => {
         setError(err?.response?.data?.error || 'Erreur de chargement.');
@@ -47,28 +46,20 @@ export default function GenealogyTreeView() {
 
   useEffect(() => { loadFamilies(); }, [loadFamilies]);
 
-  // ─── Charger arbre ───────────────────────────────────
   const loadTree = useCallback(
     async (options?: { switchToQcmIfEmpty?: boolean }) => {
-      if (!selectedFamilyId) {
-        console.log('[loadTree] no selectedFamilyId');
-        return;
-      }
-      console.log('[loadTree] fetching for family', selectedFamilyId);
+      if (!selectedFamilyId) return;
       setLoading(true);
       setError(null);
       try {
         const res = await apiClient.get(`/api/genealogy/families/${selectedFamilyId}/tree/`);
         const membersCount = res.data?.members?.length ?? 0;
-        console.log('[loadTree] response: members =', membersCount, 'root =', res.data?.root_id);
         setTree(res.data);
         setTreeVersion(v => v + 1);
         if (options?.switchToQcmIfEmpty !== false && membersCount === 0) {
-          console.log('[loadTree] empty tree → switch to QCM');
           setTab('qcm');
         }
       } catch (err: any) {
-        console.error('[loadTree] error:', err);
         setError(err?.response?.data?.error || "Erreur de chargement de l'arbre.");
       } finally {
         setLoading(false);
@@ -79,30 +70,40 @@ export default function GenealogyTreeView() {
 
   useEffect(() => { loadTree(); }, [loadTree]);
 
-  // ─── QCM Success ─────────────────────────────────────
   const handleQcmSuccess = useCallback(
     async (_result: QcmSubmitResult) => {
-      console.log('[QCM] submit success, forcing tree reload');
-      // 1) Basculer sur l'onglet arbre immédiatement
       setTab('tree');
-      // 2) Recharger l'arbre — ne PAS auto-switch vers QCM si vide
       await loadTree({ switchToQcmIfEmpty: false });
-      // 3) Deuxième tentative après 500ms (au cas où la DB n'ait pas fini)
-      setTimeout(() => {
-        console.log('[QCM] retry reload after 500ms');
-        loadTree({ switchToQcmIfEmpty: false });
-      }, 500);
+      setTimeout(() => loadTree({ switchToQcmIfEmpty: false }), 500);
     },
     [loadTree],
   );
 
-  // ─── Manual refresh ──────────────────────────────────
   const handleRefresh = useCallback(() => {
-    console.log('[refresh] manual reload');
     loadTree({ switchToQcmIfEmpty: false });
   }, [loadTree]);
 
-  // ─── Rendering ───────────────────────────────────────
+  const handleSaveMember = useCallback(
+    async (id: number, payload: Partial<FamilyMember>) => {
+      await apiClient.patch(`/api/genealogy/members/${id}/`, payload);
+      await loadTree({ switchToQcmIfEmpty: false });
+      setSelectedMember(null);
+    },
+    [loadTree],
+  );
+
+  const handleMerge = useCallback(
+    async (sourceId: number, targetId: number) => {
+      await apiClient.post('/api/genealogy/members/merge/', {
+        source_id: sourceId,
+        target_id: targetId,
+      });
+      setSelectedMember(null);
+      await loadTree({ switchToQcmIfEmpty: false });
+    },
+    [loadTree],
+  );
+
   if (loading && !tree) {
     return (
       <div className="min-h-screen bg-brand-dark flex items-center justify-center">
@@ -168,10 +169,7 @@ export default function GenealogyTreeView() {
             {tab === 'tree' && membersCount > 0 && (
               <>
                 <button
-                  onClick={() => {
-                    console.log('[recenter] click');
-                    setRecenterTrigger(n => n + 1);
-                  }}
+                  onClick={() => setRecenterTrigger(n => n + 1)}
                   className="bg-white/5 hover:bg-white/10 text-white px-3 py-2 rounded-lg flex items-center gap-2 text-sm"
                   title="Recentrer la caméra"
                 >
@@ -190,36 +188,18 @@ export default function GenealogyTreeView() {
         </div>
 
         <div className="flex gap-2 mb-6 border-b border-white/10 overflow-x-auto">
-          <TabButton
-            active={tab === 'tree'}
-            onClick={() => setTab('tree')}
-            icon={<TreePine size={16} />}
-            label="Arbre 3D"
-            disabled={membersCount === 0}
-          />
-          <TabButton
-            active={tab === 'qcm'}
-            onClick={() => setTab('qcm')}
-            icon={<ClipboardList size={16} />}
-            label="QCM"
-            highlight={membersCount === 0 && tab !== 'qcm'}
-          />
-          <TabButton
-            active={tab === 'search'}
-            onClick={() => setTab('search')}
-            icon={<Search size={16} />}
-            label="Recherche IA"
-            disabled
-            hint="Phase 5.3"
-          />
-          <TabButton
-            active={tab === 'sharing'}
-            onClick={() => setTab('sharing')}
-            icon={<Share2 size={16} />}
-            label="Partage"
-            disabled
-            hint="Phase 6"
-          />
+          <TabButton active={tab === 'tree'} onClick={() => setTab('tree')}
+            icon={<TreePine size={16} />} label="Arbre 3D"
+            disabled={membersCount === 0} />
+          <TabButton active={tab === 'qcm'} onClick={() => setTab('qcm')}
+            icon={<ClipboardList size={16} />} label="QCM"
+            highlight={membersCount === 0 && tab !== 'qcm'} />
+          <TabButton active={tab === 'search'} onClick={() => setTab('search')}
+            icon={<Search size={16} />} label="Recherche IA"
+            disabled hint="Phase 5.3" />
+          <TabButton active={tab === 'sharing'} onClick={() => setTab('sharing')}
+            icon={<Share2 size={16} />} label="Partage"
+            disabled hint="Phase 6" />
         </div>
 
         {tab === 'tree' && (
@@ -237,17 +217,14 @@ export default function GenealogyTreeView() {
               />
               <p className="text-center text-xs text-gray-500 mt-3">
                 🖱️ Clic gauche : tourner • Molette : zoomer • Clic droit : déplacer
-                • Clic sur un nœud : détails
+                • Clic sur une carte : détails, modifier, fusionner
               </p>
             </>
           ) : null
         )}
 
         {tab === 'qcm' && (
-          <QcmForm
-            onSuccess={handleQcmSuccess}
-            familyId={selectedFamilyId ?? undefined}
-          />
+          <QcmForm onSuccess={handleQcmSuccess} familyId={selectedFamilyId ?? undefined} />
         )}
 
         {tab === 'search' && (
@@ -265,12 +242,30 @@ export default function GenealogyTreeView() {
         )}
       </div>
 
-      {selectedMember && (
+      {selectedMember && !editOpen && !mergeOpen && (
         <MemberDetailPanel
           member={selectedMember}
           onClose={() => setSelectedMember(null)}
+          onEdit={() => setEditOpen(true)}
+          onMerge={() => setMergeOpen(true)}
         />
       )}
+
+      <MemberFormModal
+        open={editOpen}
+        member={selectedMember}
+        allMembers={tree?.members ?? []}
+        onClose={() => setEditOpen(false)}
+        onSave={handleSaveMember}
+      />
+
+      <MergeModal
+        open={mergeOpen}
+        source={selectedMember}
+        allMembers={tree?.members ?? []}
+        onClose={() => setMergeOpen(false)}
+        onMerge={handleMerge}
+      />
     </div>
   );
 }
@@ -278,13 +273,8 @@ export default function GenealogyTreeView() {
 function TabButton({
   active, onClick, icon, label, disabled, hint, highlight,
 }: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  label: string;
-  disabled?: boolean;
-  hint?: string;
-  highlight?: boolean;
+  active: boolean; onClick: () => void; icon: React.ReactNode;
+  label: string; disabled?: boolean; hint?: string; highlight?: boolean;
 }) {
   return (
     <button
@@ -331,18 +321,20 @@ function EmptyTreePrompt({ onGoToQcm }: { onGoToQcm: () => void }) {
 }
 
 function MemberDetailPanel({
-  member, onClose,
+  member, onClose, onEdit, onMerge,
 }: {
   member: FamilyMember;
   onClose: () => void;
+  onEdit: () => void;
+  onMerge: () => void;
 }) {
   return (
     <div
-      className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 bg-black/70 z-40 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="bg-brand-dark border border-white/10 rounded-2xl w-full max-w-md p-6"
+        className="bg-brand-dark border border-white/10 rounded-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto"
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
@@ -354,29 +346,36 @@ function MemberDetailPanel({
             ×
           </button>
         </div>
+
         <div className="space-y-3">
           <div className="flex justify-center mb-4">
             {member.photo ? (
-              <img
-                src={member.photo}
-                alt={member.first_name}
-                className="w-24 h-24 rounded-full object-cover border-4 border-brand-yellow/40"
-              />
+              <img src={member.photo} alt={member.first_name}
+                className="w-24 h-24 rounded-full object-cover border-4 border-brand-yellow/40" />
             ) : (
               <div className="w-24 h-24 rounded-full bg-white/10 flex items-center justify-center text-white font-bold text-2xl">
-                {member.first_name?.[0]}
-                {member.last_name?.[0]}
+                {member.first_name?.[0]}{member.last_name?.[0]}
               </div>
             )}
           </div>
           <h3 className="text-center text-xl font-black text-white">
             {member.first_name} {member.last_name}
           </h3>
+          {member.maiden_name && (
+            <p className="text-center text-sm text-gray-400">née {member.maiden_name}</p>
+          )}
           {member.birth_date && (
             <p className="text-gray-300 text-sm">
               <span className="text-gray-500">Naissance :</span>{' '}
               {new Date(member.birth_date).toLocaleDateString('fr-FR')}
               {member.birth_place && ` à ${member.birth_place}`}
+            </p>
+          )}
+          {member.death_date && (
+            <p className="text-gray-300 text-sm">
+              <span className="text-gray-500">Décès :</span>{' '}
+              {new Date(member.death_date).toLocaleDateString('fr-FR')}
+              {member.death_place && ` à ${member.death_place}`}
             </p>
           )}
           {member.biography && (
@@ -385,6 +384,31 @@ function MemberDetailPanel({
               <p className="text-gray-300 text-sm">{member.biography}</p>
             </div>
           )}
+
+          {/* Relations résumé */}
+          {(member.parent_ids.length > 0 || member.spouse_ids.length > 0 || member.children_ids.length > 0) && (
+            <div className="border-t border-white/10 pt-3 space-y-1 text-xs text-gray-400">
+              {member.parent_ids.length > 0 && <p>👨‍👩‍👦 {member.parent_ids.length} parent(s)</p>}
+              {member.spouse_ids.length > 0 && <p>❤️ {member.spouse_ids.length} conjoint(e)(s)</p>}
+              {member.children_ids.length > 0 && <p>👶 {member.children_ids.length} enfant(s)</p>}
+            </div>
+          )}
+
+          {/* ⭐ BOUTONS MODIFIER + FUSIONNER (pas de Supprimer) */}
+          <div className="border-t border-white/10 pt-4 mt-4 flex flex-col gap-2">
+            <button
+              onClick={onEdit}
+              className="w-full bg-brand-yellow hover:bg-yellow-400 text-brand-dark py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2"
+            >
+              <Pencil size={16} /> Modifier
+            </button>
+            <button
+              onClick={onMerge}
+              className="w-full bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2"
+            >
+              <GitMerge size={16} /> Fusionner avec un doublon
+            </button>
+          </div>
         </div>
       </div>
     </div>
