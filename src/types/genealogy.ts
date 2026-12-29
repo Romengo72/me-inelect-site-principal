@@ -124,6 +124,8 @@ export interface QcmPerson {
 
 export interface QcmData {
   self?: QcmPerson;
+  partner?: QcmPerson;        // ⭐ NEW
+  children?: QcmPerson[];      // ⭐ NEW
   parents?: {
     father?: QcmPerson;
     mother?: QcmPerson;

@@ -1,10 +1,10 @@
 // src/components/genealogy/QcmForm.tsx
-// ⭐ v2 : accepte familyId + submit avec family_id
+// ⭐ v3 : 6 étapes — Self + Partner + Children + Parents + Grandparents + Great-grandparents
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   User, Users, Heart, ChevronLeft, ChevronRight, CheckCircle,
-  Loader, AlertCircle, Sparkles,
+  Loader, AlertCircle, Sparkles, Plus, X, Baby,
 } from 'lucide-react';
 import { genealogyApi } from '../../api/genealogy';
 import type { QcmData, QcmPerson, QcmSubmitResult } from '../../types/genealogy';
@@ -16,9 +16,11 @@ interface Props {
 
 const STEPS = [
   { id: 1, label: 'Vous', icon: User },
-  { id: 2, label: 'Parents', icon: Users },
-  { id: 3, label: 'Grands-parents', icon: Heart },
-  { id: 4, label: 'Arrière-grands-parents', icon: Sparkles },
+  { id: 2, label: 'Conjoint(e)', icon: Heart },
+  { id: 3, label: 'Enfants', icon: Baby },
+  { id: 4, label: 'Parents', icon: Users },
+  { id: 5, label: 'Grands-parents', icon: Heart },
+  { id: 6, label: 'Arrière-GP', icon: Sparkles },
 ];
 
 export default function QcmForm({ onSuccess, familyId }: Props) {
@@ -29,6 +31,14 @@ export default function QcmForm({ onSuccess, familyId }: Props) {
 
   const updateSelf = (field: string, value: any) => {
     setData(d => ({ ...d, self: { ...(d.self || {}), [field]: value } }));
+  };
+
+  const updatePartner = (field: string, value: any) => {
+    setData(d => ({ ...d, partner: { ...(d.partner || {}), [field]: value } }));
+  };
+
+  const updateChildren = (children: QcmPerson[]) => {
+    setData(d => ({ ...d, children }));
   };
 
   const updateRel = (path: 'parents' | 'grandparents' | 'great_grandparents',
@@ -74,15 +84,16 @@ export default function QcmForm({ onSuccess, familyId }: Props) {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+      {/* Progression */}
+      <div className="flex items-center justify-between mb-6 overflow-x-auto pb-2">
         {STEPS.map((s, i) => {
           const Icon = s.icon;
           const active = step === s.id;
           const done = step > s.id;
           return (
-            <div key={s.id} className="flex items-center flex-1">
+            <div key={s.id} className="flex items-center">
               <div
-                className={`flex items-center gap-2 px-3 py-2 rounded-full text-sm font-bold transition ${
+                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap ${
                   active
                     ? 'bg-brand-yellow text-brand-dark'
                     : done
@@ -90,12 +101,12 @@ export default function QcmForm({ onSuccess, familyId }: Props) {
                     : 'bg-white/5 text-gray-500'
                 }`}
               >
-                {done ? <CheckCircle size={14} /> : <Icon size={14} />}
-                <span className="hidden sm:inline">{s.label}</span>
+                {done ? <CheckCircle size={12} /> : <Icon size={12} />}
+                <span className="hidden md:inline">{s.label}</span>
               </div>
               {i < STEPS.length - 1 && (
                 <div
-                  className={`flex-1 h-0.5 mx-2 ${
+                  className={`w-4 h-0.5 mx-1 ${
                     step > s.id ? 'bg-green-500/50' : 'bg-white/10'
                   }`}
                 />
@@ -120,19 +131,21 @@ export default function QcmForm({ onSuccess, familyId }: Props) {
             exit={{ opacity: 0, x: -20 }}
           >
             {step === 1 && <StepSelf data={data.self || {}} update={updateSelf} />}
-            {step === 2 && (
+            {step === 2 && <StepPartner data={data.partner || {}} update={updatePartner} selfLastName={data.self?.last_name || ''} />}
+            {step === 3 && <StepChildren data={data.children || []} update={updateChildren} selfLastName={data.self?.last_name || ''} />}
+            {step === 4 && (
               <StepParents
                 data={data.parents || {}}
                 update={(k, f, v) => updateRel('parents', k, f, v)}
               />
             )}
-            {step === 3 && (
+            {step === 5 && (
               <StepGrandparents
                 data={data.grandparents || {}}
                 update={(k, f, v) => updateRel('grandparents', k, f, v)}
               />
             )}
-            {step === 4 && (
+            {step === 6 && (
               <StepGreatGrandparents
                 data={data.great_grandparents || {}}
                 update={(k, f, v) => updateRel('great_grandparents', k, f, v)}
@@ -150,7 +163,7 @@ export default function QcmForm({ onSuccess, familyId }: Props) {
             <ChevronLeft size={16} /> Précédent
           </button>
 
-          {step < 4 ? (
+          {step < 6 ? (
             <button
               onClick={() => setStep(s => s + 1)}
               disabled={!canNext()}
@@ -179,11 +192,15 @@ export default function QcmForm({ onSuccess, familyId }: Props) {
       </div>
 
       <p className="text-center text-xs text-gray-500 mt-4">
-        Les niveaux 2, 3 et 4 sont optionnels — vous pourrez les compléter plus tard.
+        Les étapes 2 à 6 sont optionnelles — vous pourrez les compléter plus tard.
       </p>
     </div>
   );
 }
+
+// ══════════════════════════════════════════════════════════════
+// COMPOSANTS DE CHAMP
+// ══════════════════════════════════════════════════════════════
 
 function Field({
   label, value, onChange, type = 'text', placeholder, required,
@@ -260,6 +277,10 @@ function PersonBlock({
   );
 }
 
+// ══════════════════════════════════════════════════════════════
+// ÉTAPES
+// ══════════════════════════════════════════════════════════════
+
 function StepSelf({ data, update }: { data: QcmPerson; update: (f: string, v: any) => void }) {
   return (
     <div>
@@ -287,6 +308,159 @@ function StepSelf({ data, update }: { data: QcmPerson; update: (f: string, v: an
           <Field label="Lieu de naissance" value={data.birth_place} onChange={v => update('birth_place', v)} />
         </div>
       </div>
+    </div>
+  );
+}
+
+function StepPartner({
+  data, update, selfLastName,
+}: {
+  data: QcmPerson;
+  update: (f: string, v: any) => void;
+  selfLastName: string;
+}) {
+  return (
+    <div>
+      <h3 className="text-white font-bold text-lg mb-4">Votre conjoint(e) / partenaire</h3>
+      <p className="text-gray-400 text-sm mb-4">
+        Optionnel — la personne avec qui vous partagez votre vie.
+      </p>
+      <div className="bg-white/5 rounded-xl p-4 space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <Field
+            label="Prénom"
+            value={data.first_name}
+            onChange={v => update('first_name', v)}
+            placeholder="Marie"
+          />
+          <Field
+            label="Nom"
+            value={data.last_name}
+            onChange={v => update('last_name', v)}
+            placeholder={selfLastName || 'Dupont'}
+          />
+        </div>
+        <SelectField
+          label="Genre"
+          value={data.gender}
+          onChange={v => update('gender', v)}
+          options={[
+            { value: 'M', label: 'Homme' },
+            { value: 'F', label: 'Femme' },
+            { value: 'O', label: 'Autre' },
+          ]}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <Field
+            label="Année de naissance"
+            value={data.birth_year}
+            onChange={v => update('birth_year', v ? parseInt(v) : null)}
+            type="number"
+          />
+          <Field
+            label="Lieu de naissance"
+            value={data.birth_place}
+            onChange={v => update('birth_place', v)}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StepChildren({
+  data, update, selfLastName,
+}: {
+  data: QcmPerson[];
+  update: (children: QcmPerson[]) => void;
+  selfLastName: string;
+}) {
+  const addChild = () => {
+    update([...data, { last_name: selfLastName }]);
+  };
+
+  const removeChild = (idx: number) => {
+    update(data.filter((_, i) => i !== idx));
+  };
+
+  const updateChild = (idx: number, field: string, value: any) => {
+    update(data.map((c, i) => (i === idx ? { ...c, [field]: value } : c)));
+  };
+
+  return (
+    <div>
+      <h3 className="text-white font-bold text-lg mb-4">Vos enfants</h3>
+      <p className="text-gray-400 text-sm mb-4">
+        Optionnel — ajoutez vos enfants (fils, filles). Vous pourrez les modifier plus tard.
+      </p>
+
+      {data.length === 0 && (
+        <div className="text-center py-8 bg-white/5 rounded-xl mb-4">
+          <Baby className="mx-auto text-gray-600 mb-2" size={32} />
+          <p className="text-gray-500 text-sm">Aucun enfant ajouté pour l'instant.</p>
+        </div>
+      )}
+
+      <div className="space-y-4">
+        {data.map((child, idx) => (
+          <div key={idx} className="bg-white/5 rounded-xl p-4 relative">
+            <button
+              onClick={() => removeChild(idx)}
+              className="absolute top-2 right-2 w-7 h-7 rounded-full bg-red-500/20 hover:bg-red-500/30 text-red-400 flex items-center justify-center transition"
+              title="Supprimer"
+            >
+              <X size={14} />
+            </button>
+            <h4 className="text-white font-bold text-sm mb-3">
+              Enfant {idx + 1}
+            </h4>
+            <div className="grid grid-cols-2 gap-3">
+              <Field
+                label="Prénom"
+                value={child.first_name}
+                onChange={v => updateChild(idx, 'first_name', v)}
+              />
+              <Field
+                label="Nom"
+                value={child.last_name}
+                onChange={v => updateChild(idx, 'last_name', v)}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3 mt-3">
+              <SelectField
+                label="Genre"
+                value={child.gender}
+                onChange={v => updateChild(idx, 'gender', v)}
+                options={[
+                  { value: 'M', label: 'Homme' },
+                  { value: 'F', label: 'Femme' },
+                  { value: 'O', label: 'Autre' },
+                ]}
+              />
+              <Field
+                label="Année de naissance"
+                value={child.birth_year}
+                onChange={v => updateChild(idx, 'birth_year', v ? parseInt(v) : null)}
+                type="number"
+              />
+            </div>
+            <div className="mt-3">
+              <Field
+                label="Lieu de naissance"
+                value={child.birth_place}
+                onChange={v => updateChild(idx, 'birth_place', v)}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <button
+        onClick={addChild}
+        className="mt-4 w-full bg-brand-yellow/10 hover:bg-brand-yellow/20 text-brand-yellow py-3 rounded-lg font-semibold transition flex items-center justify-center gap-2 border border-brand-yellow/30"
+      >
+        <Plus size={16} /> Ajouter un enfant
+      </button>
     </div>
   );
 }
