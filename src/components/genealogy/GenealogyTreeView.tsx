@@ -1,10 +1,10 @@
 // src/components/genealogy/GenealogyTreeView.tsx
-// ⭐ v9 : bouton Modifier + Fusionner (SANS Supprimer) + MemberFormModal avec relations
+// ⭐ v10 : QCM tab visible + Phase 5.3 (Recherche IA + Partage)
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft, Users, Loader, AlertCircle, RotateCcw,
-  Search, Share2, RefreshCw, Pencil, GitMerge,
+  TreePine, ClipboardList, Search, Share2, RefreshCw, Pencil, GitMerge,
 } from 'lucide-react';
 import { apiClient } from '../../api/client';
 import FamilyTree3D from './FamilyTree3D';
@@ -97,8 +97,7 @@ export default function GenealogyTreeView() {
   const handleMerge = useCallback(
     async (sourceId: number, targetId: number) => {
       await apiClient.post('/api/genealogy/members/merge/', {
-        source_id: sourceId,
-        target_id: targetId,
+        source_id: sourceId, target_id: targetId,
       });
       setSelectedMember(null);
       await loadTree({ switchToQcmIfEmpty: false });
@@ -145,9 +144,7 @@ export default function GenealogyTreeView() {
 
         <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
           <div>
-            <h1 className="text-3xl font-black text-white">
-              Mon Arbre Généalogique
-            </h1>
+            <h1 className="text-3xl font-black text-white">Mon Arbre Généalogique</h1>
             {tree && (
               <p className="text-gray-400 mt-1 text-sm">
                 {tree.family.name} — {membersCount} membre{membersCount > 1 ? 's' : ''}
@@ -189,11 +186,33 @@ export default function GenealogyTreeView() {
           </div>
         </div>
 
+        {/* ⭐ ONGLETS — QCM toujours actif */}
         <div className="flex gap-2 mb-6 border-b border-white/10 overflow-x-auto">
-          <TabButton active={tab === 'search'} onClick={() => setTab('search')}
-            icon={<Search size={16} />} label="Recherche IA" />
-          <TabButton active={tab === 'sharing'} onClick={() => setTab('sharing')}
-            icon={<Share2 size={16} />} label="Partage" />
+          <TabButton
+            active={tab === 'tree'}
+            onClick={() => setTab('tree')}
+            icon={<TreePine size={16} />}
+            label="Arbre 3D"
+          />
+          <TabButton
+            active={tab === 'qcm'}
+            onClick={() => setTab('qcm')}
+            icon={<ClipboardList size={16} />}
+            label="QCM"
+            highlight={membersCount === 0 && tab !== 'qcm'}
+          />
+          <TabButton
+            active={tab === 'search'}
+            onClick={() => setTab('search')}
+            icon={<Search size={16} />}
+            label="Recherche IA"
+          />
+          <TabButton
+            active={tab === 'sharing'}
+            onClick={() => setTab('sharing')}
+            icon={<Share2 size={16} />}
+            label="Partage"
+          />
         </div>
 
         {tab === 'tree' && (
@@ -335,10 +354,7 @@ function MemberDetailPanel({
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-white font-bold text-lg">Détails</h2>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-white text-2xl leading-none"
-          >
+          <button onClick={onClose} className="text-gray-400 hover:text-white text-2xl leading-none">
             ×
           </button>
         </div>
@@ -380,8 +396,6 @@ function MemberDetailPanel({
               <p className="text-gray-300 text-sm">{member.biography}</p>
             </div>
           )}
-
-          {/* Relations résumé */}
           {(member.parent_ids.length > 0 || member.spouse_ids.length > 0 || member.children_ids.length > 0) && (
             <div className="border-t border-white/10 pt-3 space-y-1 text-xs text-gray-400">
               {member.parent_ids.length > 0 && <p>👨‍👩‍👦 {member.parent_ids.length} parent(s)</p>}
@@ -389,19 +403,13 @@ function MemberDetailPanel({
               {member.children_ids.length > 0 && <p>👶 {member.children_ids.length} enfant(s)</p>}
             </div>
           )}
-
-          {/* ⭐ BOUTONS MODIFIER + FUSIONNER (pas de Supprimer) */}
           <div className="border-t border-white/10 pt-4 mt-4 flex flex-col gap-2">
-            <button
-              onClick={onEdit}
-              className="w-full bg-brand-yellow hover:bg-yellow-400 text-brand-dark py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2"
-            >
+            <button onClick={onEdit}
+              className="w-full bg-brand-yellow hover:bg-yellow-400 text-brand-dark py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2">
               <Pencil size={16} /> Modifier
             </button>
-            <button
-              onClick={onMerge}
-              className="w-full bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2"
-            >
+            <button onClick={onMerge}
+              className="w-full bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2">
               <GitMerge size={16} /> Fusionner avec un doublon
             </button>
           </div>
