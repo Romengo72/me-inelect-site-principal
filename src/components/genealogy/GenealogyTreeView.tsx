@@ -1,10 +1,11 @@
 // src/components/genealogy/GenealogyTreeView.tsx
-// ⭐ v10 : QCM tab visible + Phase 5.3 (Recherche IA + Partage)
+// ⭐ v11 : + Ajouter membre + Supprimer membre + edit/create modal unifié
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft, Users, Loader, AlertCircle, RotateCcw,
-  TreePine, ClipboardList, Search, Share2, RefreshCw, Pencil, GitMerge,
+  TreePine, ClipboardList, Search, Share2, RefreshCw,
+  Pencil, GitMerge, UserPlus, Trash2,
 } from 'lucide-react';
 import { apiClient } from '../../api/client';
 import FamilyTree3D from './FamilyTree3D';
@@ -28,7 +29,9 @@ export default function GenealogyTreeView() {
   const [treeVersion, setTreeVersion] = useState(0);
   const [tab, setTab] = useState<Tab>('tree');
   const [editOpen, setEditOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const loadFamilies = useCallback(() => {
     setLoading(true);
@@ -85,6 +88,16 @@ export default function GenealogyTreeView() {
     loadTree({ switchToQcmIfEmpty: false });
   }, [loadTree]);
 
+  // ⭐ CREATE — nouveau membre
+  const handleCreateMember = useCallback(
+    async (payload: Partial<FamilyMember> & { family_id?: number }) => {
+      await apiClient.post('/api/genealogy/members/', payload);
+      await loadTree({ switchToQcmIfEmpty: false });
+    },
+    [loadTree],
+  );
+
+  // ⭐ EDIT — sauvegarder
   const handleSaveMember = useCallback(
     async (id: number, payload: Partial<FamilyMember>) => {
       await apiClient.patch(`/api/genealogy/members/${id}/`, payload);
@@ -93,6 +106,28 @@ export default function GenealogyTreeView() {
     },
     [loadTree],
   );
+
+  // ⭐ DELETE — supprimer
+  const handleDeleteMember = useCallback(async () => {
+    if (!selectedMember) return;
+    if (
+      !window.confirm(
+        `Supprimer définitivement ${selectedMember.first_name} ${selectedMember.last_name} ?\n\n` +
+        `Cette action est irréversible. Toutes ses relations seront perdues.\n\n` +
+        `Astuce : si c'est un doublon, utilisez plutôt "Fusionner".`,
+      )
+    ) return;
+    setDeleting(true);
+    try {
+      await apiClient.delete(`/api/genealogy/members/${selectedMember.id}/`);
+      setSelectedMember(null);
+      await loadTree({ switchToQcmIfEmpty: false });
+    } catch (err: any) {
+      alert(err?.response?.data?.error || 'Erreur lors de la suppression.');
+    } finally {
+      setDeleting(false);
+    }
+  }, [selectedMember, loadTree]);
 
   const handleMerge = useCallback(
     async (sourceId: number, targetId: number) => {
@@ -151,7 +186,7 @@ export default function GenealogyTreeView() {
               </p>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             {families.length > 1 && (
               <select
                 value={selectedFamilyId || ''}
@@ -165,59 +200,64 @@ export default function GenealogyTreeView() {
                 ))}
               </select>
             )}
-            {tab === 'tree' && membersCount > 0 && (
+            {tab === 'tree' && selectedFamilyId && (
               <>
                 <button
-                  onClick={() => setRecenterTrigger(n => n + 1)}
-                  className="bg-white/5 hover:bg-white/10 text-white px-3 py-2 rounded-lg flex items-center gap-2 text-sm"
-                  title="Recentrer la caméra"
+                  onClick={() => setCreateOpen(true)}
+                  className="bg-brand-yellow hover:bg-yellow-400 text-brand-dark px-3 py-2 rounded-lg flex items-center gap-2 text-sm font-bold transition"
+                  title="Ajouter un nouveau membre"
                 >
-                  <RotateCcw size={14} /> Recentrer
+                  <UserPlus size={14} /> Ajouter
                 </button>
-                <button
-                  onClick={handleRefresh}
-                  className="bg-white/5 hover:bg-white/10 text-white px-3 py-2 rounded-lg flex items-center gap-2 text-sm"
-                  title="Recharger"
-                >
-                  <RefreshCw size={14} />
-                </button>
+                {membersCount > 0 && (
+                  <>
+                    <button
+                      onClick={() => setRecenterTrigger(n => n + 1)}
+                      className="bg-white/5 hover:bg-white/10 text-white px-3 py-2 rounded-lg flex items-center gap-2 text-sm"
+                      title="Recentrer la caméra"
+                    >
+                      <RotateCcw size={14} /> Recentrer
+                    </button>
+                    <button
+                      onClick={handleRefresh}
+                      className="bg-white/5 hover:bg-white/10 text-white px-3 py-2 rounded-lg flex items-center gap-2 text-sm"
+                      title="Recharger"
+                    >
+                      <RefreshCw size={14} />
+                    </button>
+                  </>
+                )}
               </>
             )}
           </div>
         </div>
 
-        {/* ⭐ ONGLETS — QCM toujours actif */}
         <div className="flex gap-2 mb-6 border-b border-white/10 overflow-x-auto">
           <TabButton
-            active={tab === 'tree'}
-            onClick={() => setTab('tree')}
-            icon={<TreePine size={16} />}
-            label="Arbre 3D"
+            active={tab === 'tree'} onClick={() => setTab('tree')}
+            icon={<TreePine size={16} />} label="Arbre 3D"
           />
           <TabButton
-            active={tab === 'qcm'}
-            onClick={() => setTab('qcm')}
-            icon={<ClipboardList size={16} />}
-            label="QCM"
+            active={tab === 'qcm'} onClick={() => setTab('qcm')}
+            icon={<ClipboardList size={16} />} label="QCM"
             highlight={membersCount === 0 && tab !== 'qcm'}
           />
           <TabButton
-            active={tab === 'search'}
-            onClick={() => setTab('search')}
-            icon={<Search size={16} />}
-            label="Recherche IA"
+            active={tab === 'search'} onClick={() => setTab('search')}
+            icon={<Search size={16} />} label="Recherche IA"
           />
           <TabButton
-            active={tab === 'sharing'}
-            onClick={() => setTab('sharing')}
-            icon={<Share2 size={16} />}
-            label="Partage"
+            active={tab === 'sharing'} onClick={() => setTab('sharing')}
+            icon={<Share2 size={16} />} label="Partage"
           />
         </div>
 
         {tab === 'tree' && (
           membersCount === 0 ? (
-            <EmptyTreePrompt onGoToQcm={() => setTab('qcm')} />
+            <EmptyTreePrompt
+              onGoToQcm={() => setTab('qcm')}
+              onAddMember={() => setCreateOpen(true)}
+            />
           ) : tree ? (
             <>
               <FamilyTree3D
@@ -230,7 +270,7 @@ export default function GenealogyTreeView() {
               />
               <p className="text-center text-xs text-gray-500 mt-3">
                 🖱️ Clic gauche : tourner • Molette : zoomer • Clic droit : déplacer
-                • Clic sur une carte : détails, modifier, fusionner
+                • Clic sur une carte : détails, modifier, fusionner, supprimer
               </p>
             </>
           ) : null
@@ -262,16 +302,32 @@ export default function GenealogyTreeView() {
           member={selectedMember}
           onClose={() => setSelectedMember(null)}
           onEdit={() => setEditOpen(true)}
+          onDelete={handleDeleteMember}
           onMerge={() => setMergeOpen(true)}
+          deleting={deleting}
         />
       )}
 
       <MemberFormModal
         open={editOpen}
+        mode="edit"
         member={selectedMember}
+        familyId={selectedFamilyId || 0}
         allMembers={tree?.members ?? []}
         onClose={() => setEditOpen(false)}
         onSave={handleSaveMember}
+        onCreate={handleCreateMember}
+      />
+
+      <MemberFormModal
+        open={createOpen}
+        mode="create"
+        member={null}
+        familyId={selectedFamilyId || 0}
+        allMembers={tree?.members ?? []}
+        onClose={() => setCreateOpen(false)}
+        onSave={handleSaveMember}
+        onCreate={handleCreateMember}
       />
 
       <MergeModal
@@ -317,31 +373,46 @@ function TabButton({
   );
 }
 
-function EmptyTreePrompt({ onGoToQcm }: { onGoToQcm: () => void }) {
+function EmptyTreePrompt({
+  onGoToQcm, onAddMember,
+}: {
+  onGoToQcm: () => void;
+  onAddMember: () => void;
+}) {
   return (
     <div className="glass-card rounded-2xl p-12 text-center">
       <Users className="mx-auto text-gray-500 mb-4" size={48} />
       <h3 className="text-xl font-bold text-white mb-2">Arbre vide</h3>
       <p className="text-gray-400 mb-6">
-        Répondez au questionnaire pour générer automatiquement votre arbre.
+        Deux options : répondez au QCM (recommandé) ou ajoutez un membre manuellement.
       </p>
-      <button
-        onClick={onGoToQcm}
-        className="bg-brand-yellow hover:bg-yellow-400 text-brand-dark px-6 py-3 rounded-xl font-bold transition"
-      >
-        📋 Commencer le QCM
-      </button>
+      <div className="flex gap-2 justify-center flex-wrap">
+        <button
+          onClick={onGoToQcm}
+          className="bg-brand-yellow hover:bg-yellow-400 text-brand-dark px-6 py-3 rounded-xl font-bold transition"
+        >
+          📋 Commencer le QCM
+        </button>
+        <button
+          onClick={onAddMember}
+          className="bg-white/10 hover:bg-white/20 text-white px-6 py-3 rounded-xl font-bold transition"
+        >
+          + Ajouter manuellement
+        </button>
+      </div>
     </div>
   );
 }
 
 function MemberDetailPanel({
-  member, onClose, onEdit, onMerge,
+  member, onClose, onEdit, onDelete, onMerge, deleting,
 }: {
   member: FamilyMember;
   onClose: () => void;
   onEdit: () => void;
+  onDelete: () => void;
   onMerge: () => void;
+  deleting: boolean;
 }) {
   return (
     <div
@@ -403,6 +474,7 @@ function MemberDetailPanel({
               {member.children_ids.length > 0 && <p>👶 {member.children_ids.length} enfant(s)</p>}
             </div>
           )}
+
           <div className="border-t border-white/10 pt-4 mt-4 flex flex-col gap-2">
             <button onClick={onEdit}
               className="w-full bg-brand-yellow hover:bg-yellow-400 text-brand-dark py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2">
@@ -411,6 +483,14 @@ function MemberDetailPanel({
             <button onClick={onMerge}
               className="w-full bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2">
               <GitMerge size={16} /> Fusionner avec un doublon
+            </button>
+            <button onClick={onDelete} disabled={deleting}
+              className="w-full bg-red-500/20 hover:bg-red-500/30 text-red-400 py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2 disabled:opacity-50">
+              {deleting ? (
+                <><Loader size={16} className="animate-spin" /> Suppression…</>
+              ) : (
+                <><Trash2 size={16} /> Supprimer définitivement</>
+              )}
             </button>
           </div>
         </div>

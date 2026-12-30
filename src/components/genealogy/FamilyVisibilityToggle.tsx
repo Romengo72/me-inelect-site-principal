@@ -1,5 +1,5 @@
 // src/components/genealogy/FamilyVisibilityToggle.tsx
-// ⭐ Phase 5.3 — Toggle public/privé + alias + allow_contact
+// ⭐ v3 : tous les changements nécessitent le bouton "Enregistrer" (plus d'auto-save)
 import { useState, useEffect } from 'react';
 import { Globe, Lock, Loader, CheckCircle, AlertCircle } from 'lucide-react';
 import { apiClient } from '../../api/client';
@@ -11,62 +11,77 @@ interface Props {
 }
 
 export default function FamilyVisibilityToggle({ family, onUpdated }: Props) {
-  const [isPublic, setIsPublic] = useState(false);
-  const [alias, setAlias] = useState('');
-  const [allowContact, setAllowContact] = useState(true);
+  const [isPublic, setIsPublic] = useState<boolean>(false);
+  const [alias, setAlias] = useState<string>('');
+  const [allowContact, setAllowContact] = useState<boolean>(true);
+  const [initialState, setInitialState] = useState({ isPublic: false, alias: '', allowContact: true });
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
-  // Charge l'état actuel
   useEffect(() => {
     apiClient
       .get(`/api/genealogy/families/${family.id}/`)
       .then(res => {
-        setIsPublic(!!res.data.is_public);
-        setAlias(res.data.public_alias || '');
-        setAllowContact(res.data.allow_contact ?? true);
+        const state = {
+          isPublic: !!res.data.is_public,
+          alias: res.data.public_alias || '',
+          allowContact: res.data.allow_contact ?? true,
+        };
+        setIsPublic(state.isPublic);
+        setAlias(state.alias);
+        setAllowContact(state.allowContact);
+        setInitialState(state);
+        setLoaded(true);
       })
-      .catch(() => {});
+      .catch(() => setLoaded(true));
   }, [family.id]);
 
-  const handleToggle = async () => {
-    setSaving(true);
+  const hasChanges =
+    isPublic !== initialState.isPublic ||
+    alias !== initialState.alias ||
+    allowContact !== initialState.allowContact;
+
+  const extractError = (err: any, fallback: string): string => {
+    const data = err?.response?.data;
+    if (!data) return err?.message || 'Erreur réseau.';
+    if (typeof data === 'string') return data;
+    if (data.error) return String(data.error);
+    if (data.detail) return String(data.detail);
+    return fallback;
+  };
+
+  const handleSave = async () => {
     setError(null);
-    setSaved(false);
+    setSuccessMsg(null);
+    setSaving(true);
     try {
       await apiClient.post(`/api/genealogy/families/${family.id}/toggle-public/`, {
-        is_public: !isPublic,
+        is_public: isPublic,
         public_alias: alias,
         allow_contact: allowContact,
       });
-      setIsPublic(!isPublic);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
+      setInitialState({ isPublic, alias, allowContact });
+      setSuccessMsg('✅ Paramètres enregistrés.');
       if (onUpdated) onUpdated();
+      setTimeout(() => setSuccessMsg(null), 5000);
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Erreur.');
+      console.error('[VisibilityToggle] save error:', err);
+      setError(extractError(err, "Erreur lors de l'enregistrement."));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleSaveAlias = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      await apiClient.post(`/api/genealogy/families/${family.id}/toggle-public/`, {
-        public_alias: alias,
-        allow_contact: allowContact,
-      });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Erreur.');
-    } finally {
-      setSaving(false);
-    }
-  };
+  if (!loaded) {
+    return (
+      <div className="glass-card rounded-2xl border border-white/10 p-6 flex items-center gap-2">
+        <Loader className="animate-spin text-brand-yellow" size={16} />
+        <span className="text-gray-400">Chargement…</span>
+      </div>
+    );
+  }
 
   return (
     <div className="glass-card rounded-2xl border border-white/10 p-6">
@@ -84,19 +99,31 @@ export default function FamilyVisibilityToggle({ family, onUpdated }: Props) {
         <strong>alias anonymisé</strong> pour ne pas exposer le vrai nom.
       </p>
 
+      {successMsg && (
+        <div className="bg-green-500/20 border border-green-500/30 text-green-300 text-sm p-3 rounded-lg mb-4 flex items-center gap-2">
+          <CheckCircle size={16} /> {successMsg}
+        </div>
+      )}
+      {error && (
+        <div className="bg-red-500/20 border border-red-500/30 text-red-300 text-sm p-3 rounded-lg mb-4 flex items-start gap-2">
+          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
+
       <div className="space-y-4">
-        {/* Toggle public */}
+        {/* Toggle — met à jour le state local UNIQUEMENT (pas de save auto) */}
         <label className="flex items-center gap-3 cursor-pointer bg-white/5 rounded-lg p-3 hover:bg-white/10 transition">
           <input
             type="checkbox"
             checked={isPublic}
-            onChange={handleToggle}
+            onChange={e => setIsPublic(e.target.checked)}
             disabled={saving}
             className="w-5 h-5 accent-brand-yellow"
           />
           <div className="flex-1">
             <p className="text-white font-semibold">
-              {isPublic ? 'Famille publique' : 'Famille privée'}
+              {isPublic ? '✅ Famille publique' : '🔒 Famille privée'}
             </p>
             <p className="text-xs text-gray-400">
               {isPublic
@@ -106,7 +133,7 @@ export default function FamilyVisibilityToggle({ family, onUpdated }: Props) {
           </div>
         </label>
 
-        {/* Alias + contact autorisé (si public) */}
+        {/* Champs visibles seulement si public */}
         {isPublic && (
           <>
             <div>
@@ -118,7 +145,8 @@ export default function FamilyVisibilityToggle({ family, onUpdated }: Props) {
                 value={alias}
                 onChange={e => setAlias(e.target.value)}
                 placeholder={`ex: Famille ${family.name}`}
-                className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-yellow"
+                disabled={saving}
+                className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-yellow disabled:opacity-50"
               />
             </div>
 
@@ -127,36 +155,35 @@ export default function FamilyVisibilityToggle({ family, onUpdated }: Props) {
                 type="checkbox"
                 checked={allowContact}
                 onChange={e => setAllowContact(e.target.checked)}
+                disabled={saving}
                 className="accent-brand-yellow"
               />
               <span className="text-sm text-gray-300">
                 Accepter les demandes de contact
               </span>
             </label>
-
-            <button
-              onClick={handleSaveAlias}
-              disabled={saving}
-              className="w-full bg-brand-yellow hover:bg-yellow-400 text-brand-dark py-2.5 rounded-lg font-bold transition disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {saving ? (
-                <><Loader size={16} className="animate-spin" /> Enregistrement…</>
-              ) : (
-                'Enregistrer les paramètres'
-              )}
-            </button>
           </>
         )}
 
-        {saved && (
-          <div className="bg-green-500/20 border border-green-500/30 text-green-300 text-sm p-2 rounded-lg flex items-center gap-2">
-            <CheckCircle size={14} /> Paramètres enregistrés
-          </div>
-        )}
-        {error && (
-          <div className="bg-red-500/20 border border-red-500/30 text-red-300 text-sm p-2 rounded-lg flex items-center gap-2">
-            <AlertCircle size={14} /> {error}
-          </div>
+        {/* Bouton Enregistrer — TOUJOURS visible */}
+        <button
+          onClick={handleSave}
+          disabled={saving || !hasChanges}
+          className="w-full bg-brand-yellow hover:bg-yellow-400 text-brand-dark py-2.5 rounded-lg font-bold transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        >
+          {saving ? (
+            <><Loader size={16} className="animate-spin" /> Enregistrement…</>
+          ) : hasChanges ? (
+            '💾 Enregistrer les paramètres'
+          ) : (
+            '✓ Paramètres à jour'
+          )}
+        </button>
+
+        {hasChanges && (
+          <p className="text-xs text-orange-400 text-center">
+            ⚠️ Vous avez des modifications non enregistrées
+          </p>
         )}
       </div>
     </div>
