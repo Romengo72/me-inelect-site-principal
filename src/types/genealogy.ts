@@ -252,3 +252,57 @@ export interface QcmChild extends QcmPerson {
   recognition_notes?: string;
 }
 
+// ══════════════════════════════════════════════════════════════
+// ⭐ PHASE 5.4 — AI Research
+// ══════════════════════════════════════════════════════════════
+
+export interface AISourceStatus {
+  configured: boolean;
+  name: string;
+  description: string;
+  signup_url?: string;
+}
+
+export interface AISourcesResponse {
+  familysearch: AISourceStatus;
+  wikitree: AISourceStatus;
+}
+
+export interface AIResearchJob {
+  id: number;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  progress: number;
+  current_step: string;
+  sources_queried: string[];
+  discoveries_count: number;
+  members_found_count: number;
+  auto_added_count: number;
+  error_message: string;
+  started_at?: string;
+  completed_at?: string | null;
+}
+
+export interface AIDiscovery {
+  id: number;
+  first_name: string;
+  last_name: string;
+  birth_date: string | null;
+  birth_place: string;
+  death_date: string | null;
+  death_place: string;
+  gender: 'M' | 'F' | 'O';
+  biography: string;
+  related_to_member: { id: number; name: string } | null;
+  relationship_type: string;
+  confidence: number;
+  source: string;
+  source_url: string;
+  added_to_tree: boolean;
+  added_member_id: number | null;
+  created_at: string;
+}
+
+export interface AIDiscoveriesResponse {
+  count: number;
+  discoveries: AIDiscovery[];
+}

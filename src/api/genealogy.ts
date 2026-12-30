@@ -145,6 +145,27 @@ export const genealogyApi = {
     apiClient
       .post(`${BASE}/contact-requests/${requestId}/respond/`, data)
       .then(r => r.data),
+
+  // ─── ⭐ Phase 5.4 — AI Research ────────────────────
+  aiSourcesStatus: () =>
+    apiClient.get('/api/genealogy/ai/sources/').then(r => r.data),
+
+  startAIResearch: (familyId: number) =>
+    apiClient
+      .post(`/api/genealogy/families/${familyId}/ai-research/`)
+      .then(r => r.data),
+
+  getAIJobStatus: (familyId: number, jobId: number) =>
+    apiClient
+      .get(`/api/genealogy/families/${familyId}/ai-research/${jobId}/`)
+      .then(r => r.data),
+
+  listAIDiscoveries: (familyId: number, jobId?: number) =>
+    apiClient
+      .get(`/api/genealogy/families/${familyId}/ai-discoveries/`, {
+        params: jobId ? { job_id: jobId } : {},
+      })
+      .then(r => r.data),
 };
 
 // Alias pour compat

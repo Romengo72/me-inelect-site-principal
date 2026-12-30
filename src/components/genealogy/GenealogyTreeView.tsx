@@ -12,7 +12,7 @@ import FamilyTree3D from './FamilyTree3D';
 import QcmForm from './QcmForm';
 import MemberFormModal from './MemberFormModal';
 import MergeModal from './MergeModal';
-import IdentitySearchForm from './IdentitySearchForm';
+import AIResearchPanel from './AIResearchPanel';
 import FamilyVisibilityToggle from './FamilyVisibilityToggle';
 import type { FamilyMember, Family, TreeData, QcmSubmitResult } from '../../types/genealogy';
 
@@ -281,11 +281,9 @@ export default function GenealogyTreeView() {
         )}
 
         {tab === 'search' && selectedFamilyId && tree && (
-          <IdentitySearchForm
-            myFamilyId={selectedFamilyId}
-            myMembers={tree.members.map(m => ({
-              id: m.id, first_name: m.first_name, last_name: m.last_name,
-            }))}
+          <AIResearchPanel
+            familyId={selectedFamilyId}
+            memberCount={membersCount}
             onRefresh={handleRefresh}
           />
         )}
