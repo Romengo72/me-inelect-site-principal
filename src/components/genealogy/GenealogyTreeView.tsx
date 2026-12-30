@@ -3,14 +3,16 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowLeft, Users, Loader, AlertCircle, RotateCcw, TreePine,
-  ClipboardList, Search, Share2, RefreshCw, Pencil, GitMerge,
+  ArrowLeft, Users, Loader, AlertCircle, RotateCcw,
+  Search, Share2, RefreshCw, Pencil, GitMerge,
 } from 'lucide-react';
 import { apiClient } from '../../api/client';
 import FamilyTree3D from './FamilyTree3D';
 import QcmForm from './QcmForm';
 import MemberFormModal from './MemberFormModal';
 import MergeModal from './MergeModal';
+import IdentitySearchForm from './IdentitySearchForm';
+import FamilyVisibilityToggle from './FamilyVisibilityToggle';
 import type { FamilyMember, Family, TreeData, QcmSubmitResult } from '../../types/genealogy';
 
 type Tab = 'tree' | 'qcm' | 'search' | 'sharing';
@@ -188,18 +190,10 @@ export default function GenealogyTreeView() {
         </div>
 
         <div className="flex gap-2 mb-6 border-b border-white/10 overflow-x-auto">
-          <TabButton active={tab === 'tree'} onClick={() => setTab('tree')}
-            icon={<TreePine size={16} />} label="Arbre 3D"
-            disabled={membersCount === 0} />
-          <TabButton active={tab === 'qcm'} onClick={() => setTab('qcm')}
-            icon={<ClipboardList size={16} />} label="QCM"
-            highlight={membersCount === 0 && tab !== 'qcm'} />
           <TabButton active={tab === 'search'} onClick={() => setTab('search')}
-            icon={<Search size={16} />} label="Recherche IA"
-            disabled hint="Phase 5.3" />
+            icon={<Search size={16} />} label="Recherche IA" />
           <TabButton active={tab === 'sharing'} onClick={() => setTab('sharing')}
-            icon={<Share2 size={16} />} label="Partage"
-            disabled hint="Phase 6" />
+            icon={<Share2 size={16} />} label="Partage" />
         </div>
 
         {tab === 'tree' && (
@@ -227,17 +221,19 @@ export default function GenealogyTreeView() {
           <QcmForm onSuccess={handleQcmSuccess} familyId={selectedFamilyId ?? undefined} />
         )}
 
-        {tab === 'search' && (
-          <div className="glass-card rounded-2xl p-12 text-center">
-            <Search className="mx-auto text-gray-500 mb-4" size={48} />
-            <p className="text-gray-400">La recherche IA arrive bientôt (Phase 5.3).</p>
-          </div>
+        {tab === 'search' && selectedFamilyId && tree && (
+          <IdentitySearchForm
+            myFamilyId={selectedFamilyId}
+            myMembers={tree.members.map(m => ({
+              id: m.id, first_name: m.first_name, last_name: m.last_name,
+            }))}
+            onRefresh={handleRefresh}
+          />
         )}
 
-        {tab === 'sharing' && (
-          <div className="glass-card rounded-2xl p-12 text-center">
-            <Share2 className="mx-auto text-gray-500 mb-4" size={48} />
-            <p className="text-gray-400">Le partage familial arrive bientôt (Phase 6).</p>
+        {tab === 'sharing' && tree && (
+          <div className="space-y-6">
+            <FamilyVisibilityToggle family={tree.family} onUpdated={handleRefresh} />
           </div>
         )}
       </div>

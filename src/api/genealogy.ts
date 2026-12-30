@@ -6,6 +6,7 @@ import type {
   GenealogyTreePayload, CreateMemberPayload,
   QcmSubmission, QcmData, QcmSubmitResult,
   RelationshipResult,
+  IdentitySearchResponse, MyContactRequestsResponse,
 } from '../types/genealogy';
 
 const BASE = '/api/genealogy';
@@ -79,7 +80,7 @@ export const genealogyApi = {
       })
       .then(r => r.data),
 
-  // ⭐ QCM — accepte maintenant familyId
+  // ─── QCM ───────────────────────────────────────────
   qcmCurrent: () =>
     apiClient.get<QcmSubmission>(`${BASE}/qcm/current/`).then(r => r.data),
 
@@ -99,8 +100,54 @@ export const genealogyApi = {
         ...(familyId ? { family_id: familyId } : {}),
       })
       .then(r => r.data),
+
+  // ─── ⭐ Phase 5.3 — Recherche inter-familles + contact ────
+  toggleFamilyPublic: (
+    familyId: number,
+    data: { is_public?: boolean; public_alias?: string; allow_contact?: boolean },
+  ) =>
+    apiClient.post(`${BASE}/families/${familyId}/toggle-public/`, data).then(r => r.data),
+
+  searchIdentity: (query: {
+    first_name?: string;
+    last_name?: string;
+    birth_year?: number;
+    birth_place?: string;
+    region?: string;
+  }) =>
+    apiClient
+      .post<IdentitySearchResponse>(`${BASE}/search-identity/`, query)
+      .then(r => r.data),
+
+  sendContactRequest: (
+    familyId: number,
+    data: {
+      target_family_id: number;
+      message: string;
+      matched_member_from?: number;
+      matched_member_to?: number;
+      match_score?: number;
+    },
+  ) =>
+    apiClient
+      .post(`${BASE}/families/${familyId}/contact-request/`, data)
+      .then(r => r.data),
+
+  myContactRequests: () =>
+    apiClient
+      .get<MyContactRequestsResponse>(`${BASE}/contact-requests/`)
+      .then(r => r.data),
+
+  respondContactRequest: (
+    requestId: number,
+    data: { action: 'accept' | 'decline'; response_message?: string },
+  ) =>
+    apiClient
+      .post(`${BASE}/contact-requests/${requestId}/respond/`, data)
+      .then(r => r.data),
 };
 
+// Alias pour compat
 export const familyApi = {
   list: genealogyApi.listFamilies,
   create: genealogyApi.createFamily,

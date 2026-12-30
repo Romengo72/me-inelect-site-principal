@@ -124,8 +124,8 @@ export interface QcmPerson {
 
 export interface QcmData {
   self?: QcmPerson;
-  partner?: QcmPerson;        // ⭐ NEW
-  children?: QcmPerson[];      // ⭐ NEW
+  partners?: QcmPartner[];   // ⭐ polygamie
+  children?: QcmChild[];     // ⭐ reconnaissance nuancée
   parents?: {
     father?: QcmPerson;
     mother?: QcmPerson;
@@ -167,3 +167,88 @@ export interface QcmSubmitResult {
   created_member_ids: number[];
   message: string;
 }
+
+
+// ══════════════════════════════════════════════════════════════
+// ⭐ PHASE 5.3 — Search identity + Contact + Polygamy
+// ══════════════════════════════════════════════════════════════
+
+export interface IdentitySearchResult {
+  member_id: number;
+  first_name: string;
+  last_name: string;
+  gender: Gender;
+  birth_year: number | null;
+  birth_place: string | null;
+  generation: number;
+  family_id: number;
+  family_alias: string;
+  score: number;         // 0-100
+  matched_on: string[];
+}
+
+export interface IdentitySearchResponse {
+  query: {
+    first_name: string;
+    last_name: string;
+    birth_year: number | null;
+    birth_place: string;
+    region: string;
+  };
+  count: number;
+  results: IdentitySearchResult[];
+}
+
+export interface ContactRequest {
+  id: number;
+  direction: 'received' | 'sent';
+  from_family: { id: number; name: string };
+  to_family: { id: number; name: string };
+  from_username: string;
+  matched_member_from: string | null;
+  matched_member_to: string | null;
+  match_score: number;
+  message: string;
+  status: 'pending' | 'accepted' | 'declined';
+  response_message: string;
+  created_at: string;
+  responded_at: string | null;
+}
+
+export interface MyContactRequestsResponse {
+  received: ContactRequest[];
+  sent: ContactRequest[];
+}
+
+// ⭐ Polygamie — QCM
+export type MarriageType =
+  | 'civil'
+  | 'customary'
+  | 'religious'
+  | 'cohabitation'
+  | 'partner';
+
+export type RecognitionStatus =
+  | 'recognized'
+  | 'unrecognized'
+  | 'pending'
+  | 'contested'
+  | 'adopted';
+
+export interface QcmPartner extends QcmPerson {
+  marriage_type?: MarriageType;
+  rank?: number;
+  is_active?: boolean;
+  is_divorced?: boolean;
+  notes?: string;
+}
+
+export interface QcmChild extends QcmPerson {
+  partner_index?: number;
+  recognition_status?: RecognitionStatus;
+  is_adopted?: boolean;
+  relation_type?: 'biological' | 'adopted' | 'step' | 'foster' | 'unknown';
+  is_disputed?: boolean;
+  recognition_notes?: string;
+}
+
